@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111418">
+  <title>チラつきチェッカー</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="app-header">
+    <a class="back" href="../">← ツール一覧</a>
+    <h1>チラつきチェッカー</h1>
+    <p class="sub">蛍光灯・LEDの明滅をカメラの縞模様で調べます</p>
+  </header>
+
+  <main>
+    <section class="viewer">
+      <div class="video-wrap">
+        <video id="video" playsinline muted></video>
+        <canvas id="enhanced" class="enhanced" hidden></canvas>
+        <div id="placeholder" class="placeholder">「カメラを開始」を押してください</div>
+      </div>
+
+      <div class="controls">
+        <button id="startBtn" class="btn primary" type="button">カメラを開始</button>
+        <button id="pauseBtn" class="btn" type="button" disabled>一時停止</button>
+        <button id="resetBtn" class="btn" type="button" disabled>測り直す</button>
+      </div>
+
+      <div id="exposureBox" class="exposure" hidden>
+        <label for="exposure">シャッター速度 <span id="exposureLabel">—</span></label>
+        <input id="exposure" type="range" min="0" max="1000" step="1" value="500">
+        <p class="small">速いほど縞がはっきりします（画面は暗くなります）</p>
+      </div>
+
+      <p id="notice" class="notice" hidden></p>
+    </section>
+
+    <section class="result">
+      <div id="verdict" class="verdict idle" role="status" aria-live="polite">
+        <span id="verdictTitle" class="verdict-title">待機中</span>
+        <span id="verdictSub" class="verdict-sub">照明に照らされた白い壁や紙を映してください</span>
+      </div>
+
+      <dl class="metrics">
+        <div><dt>推定周波数</dt><dd id="mFreq">—</dd></div>
+        <div><dt>明暗差</dt><dd id="mDepth">—</dd></div>
+        <div><dt>最大の明暗差</dt><dd id="mMax">—</dd></div>
+        <div><dt>信号の強さ</dt><dd id="mSnr">—</dd></div>
+        <div><dt>縞の本数</dt><dd id="mCycles">—</dd></div>
+        <div><dt>明るさ</dt><dd id="mLevel">—</dd></div>
+      </dl>
+      <p id="hint" class="hint"></p>
+    </section>
+
+    <section class="graphs">
+      <h2>明るさの変化（画面の端から端まで）</h2>
+      <canvas id="profile" class="graph"></canvas>
+      <h2>周波数の分布</h2>
+      <canvas id="spectrum" class="graph"></canvas>
+    </section>
+
+    <details class="panel">
+      <summary>周波数の校正</summary>
+      <p class="small">
+        周波数はカメラの読み取り時間から計算するため、端末ごとに誤差があります。
+        電源由来でチラつく照明（古い蛍光灯など）を映して「チラつきあり」と出ている状態で、
+        お住まいの地域のボタンを押すと精度が上がります。
+      </p>
+      <div class="calib-row">
+        <button id="cal100" class="btn" type="button">東日本（100Hz）で校正</button>
+        <button id="cal120" class="btn" type="button">西日本（120Hz）で校正</button>
+      </div>
+      <div class="calib-row">
+        <label for="readout">読み取り時間</label>
+        <input id="readout" type="number" min="1" max="200" step="0.1" inputmode="decimal">
+        <span>ms</span>
+        <button id="calReset" class="btn small-btn" type="button">初期値</button>
+      </div>
+      <p id="calMsg" class="small"></p>
+    </details>
+
+    <details class="panel explain">
+      <summary>フリッカー（チラつき）とは</summary>
+
+      <h3>どういう現象？</h3>
+      <p class="small">
+        照明が、目では気づかないほどの速さで明るくなったり暗くなったりを繰り返す現象です。
+        1秒間に何回明滅するかを周波数（Hz）で表します。
+        人の目は1秒間に数十回を超える明滅をほとんど感じませんが、明滅そのものは起きています。
+      </p>
+
+      <h3>なぜ起きる？</h3>
+      <ul class="small">
+        <li><strong>電源の周波数</strong>：家庭のコンセントは東日本が50Hz、西日本が60Hzの交流です。電流は1周期に2回ゼロになるため、古い蛍光灯（グロー式・ラピッド式）などは100Hz（東日本）または120Hz（西日本）で明滅します。</li>
+        <li><strong>LEDの調光（PWM）</strong>：LEDを暗くするとき、高速でオン・オフを繰り返して明るさを調整する方式があります。暗くするほどオフの時間が長くなり、チラつきが強くなりがちです。</li>
+        <li><strong>電源回路の質</strong>：安価なLED電球などは、電流をならす回路が簡単なため、電源の明滅がそのまま光に出ることがあります。</li>
+        <li><strong>寿命・故障</strong>：古くなった蛍光灯は、目に見えるほどのチラつきが出ることがあります。</li>
+      </ul>
+
+      <h3>どんな影響がある？</h3>
+      <ul class="small">
+        <li>目の疲れや頭痛の原因になると言われています。感じ方には個人差があります。</li>
+        <li>回転するものや動くものが止まって見えたり、コマ送りのように見えたりすることがあります（ストロボ効果）。工場などでは安全上の問題になります。</li>
+        <li>写真や動画に縞模様や明るさのムラが出ます。</li>
+        <li>目に見えるほど遅い明滅は、光に敏感な人の体調に影響することがあります。気になる症状があるときは、医師に相談してください。</li>
+      </ul>
+
+      <h3>チラつきを減らすには</h3>
+      <ul class="small">
+        <li>「フリッカーフリー」「ちらつきを抑えた」と書かれたLED照明を選びます。</li>
+        <li>蛍光灯なら、インバーター式の器具は数十kHzで点灯するため、チラつきをほとんど感じません。</li>
+        <li>調光できる照明は、明るさを下げすぎるとチラつきが増えることがあります。気になる場合は明るめで使います。</li>
+        <li>チラつきが目に見える古い蛍光灯は、交換の目安です。</li>
+      </ul>
+
+      <h3>このアプリで分かること</h3>
+      <p class="small">
+        スマホのカメラは画面を上から1行ずつ読み取ります（ローリングシャッター）。
+        読み取り中に光が明滅すると、行ごとに明るさが変わって縞模様になります。
+        このアプリは、その縞の本数と濃さから、チラつきの有無・周波数・明暗差を推定します。
+        目に見えない高速のチラつきも検出できますが、カメラの性能による限界があるため結果は目安です。
+      </p>
+    </details>
+
+    <details class="panel">
+      <summary>使い方と注意</summary>
+      <ol class="small">
+        <li>調べたい照明に照らされた、白い壁や紙を画面いっぱいに映します（照明そのものを直接映すと明るすぎることがあります）。</li>
+        <li>チラついていると、映像に縞模様が出ます。右上の小窓は縞を強調した表示です。</li>
+        <li>シャッター速度を変えられる端末では、速くすると縞がはっきりします。</li>
+        <li>明暗差は実際より小さめに出ます。結果は目安で、専用の測定器の代わりにはなりません。</li>
+        <li>東日本の電源由来は100Hz、西日本は120Hz付近になります。LEDの調光（PWM）だと、もっと高い周波数になることがあります。</li>
+      </ol>
+    </details>
+  </main>
+
+  <canvas id="work" hidden></canvas>
+  <script src="app.js"></script>
+</body>
+</html>
