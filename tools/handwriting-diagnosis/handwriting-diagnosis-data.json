@@ -1,0 +1,194 @@
+{
+  "tasks": [
+    {
+      "id": "ei",
+      "label": "永",
+      "hint": { "ja": "書道の基本の8つの筆づかいが入った字", "en": "A character with all eight basic brush strokes" },
+      "strokes": [
+        { "kind": "dot", "from": [0.45, 0.0], "to": [0.55, 0.12], "end": "stop" },
+        { "kind": "horizontal-vertical", "from": [0.25, 0.22], "via": [[0.45, 0.22], [0.45, 0.98]], "to": [0.38, 0.92], "end": "hook" },
+        { "kind": "horizontal-sweep", "from": [0.08, 0.45], "via": [[0.32, 0.42]], "to": [0.02, 0.85], "end": "sweep" },
+        { "kind": "sweep", "from": [0.85, 0.35], "to": [0.6, 0.55], "end": "sweep" },
+        { "kind": "sweep", "from": [0.55, 0.5], "to": [1.0, 1.0], "end": "sweep" }
+      ]
+    },
+    {
+      "id": "kuchi",
+      "label": "口",
+      "hint": { "ja": "左上のつなぎ目と、右上の角を見ます", "en": "We look at the top-left joint and the top-right corner" },
+      "join": [0, 1],
+      "strokes": [
+        { "kind": "vertical", "from": [0.05, 0.05], "to": [0.05, 0.95], "end": "stop" },
+        { "kind": "horizontal-vertical", "from": [0.05, 0.05], "via": [[0.95, 0.05]], "to": [0.95, 0.95], "end": "stop" },
+        { "kind": "horizontal", "from": [0.05, 0.95], "to": [0.95, 0.95], "end": "stop" }
+      ]
+    },
+    {
+      "id": "mei",
+      "label": "明",
+      "hint": { "ja": "へん(日)とつくり(月)の間と大きさを見ます", "en": "We look at the space and size of the two parts (日 and 月)" },
+      "join": [0, 1],
+      "radical": [0, 4],
+      "strokes": [
+        { "kind": "vertical", "from": [0.0, 0.15], "to": [0.0, 0.8], "end": "stop" },
+        { "kind": "horizontal-vertical", "from": [0.0, 0.15], "via": [[0.35, 0.15]], "to": [0.35, 0.8], "end": "stop" },
+        { "kind": "horizontal", "from": [0.0, 0.47], "to": [0.35, 0.47], "end": "stop" },
+        { "kind": "horizontal", "from": [0.0, 0.8], "to": [0.35, 0.8], "end": "stop" },
+        { "kind": "sweep", "from": [0.5, 0.0], "to": [0.42, 1.0], "end": "sweep" },
+        { "kind": "horizontal-vertical", "from": [0.5, 0.0], "via": [[0.95, 0.0], [0.95, 1.0]], "to": [0.88, 0.95], "end": "hook" },
+        { "kind": "horizontal", "from": [0.52, 0.35], "to": [0.95, 0.35], "end": "stop" },
+        { "kind": "horizontal", "from": [0.52, 0.65], "to": [0.95, 0.65], "end": "stop" }
+      ]
+    },
+    {
+      "id": "name",
+      "label": { "ja": "自分の名前", "en": "Your name" },
+      "hint": { "ja": "横書きで書いてください。名前は保存しません", "en": "Write it horizontally. Your name is not saved" },
+      "free": true
+    }
+  ],
+  "items": [
+    {
+      "id": "size", "group": "chart", "range": [40, 90], "digits": 0,
+      "name": { "ja": "文字の大きさ", "en": "Character size" },
+      "format": { "ja": "枠の {value}%", "en": "{value}% of the box" },
+      "low": { "ja": "小さい", "en": "Small" }, "high": { "ja": "大きい", "en": "Large" },
+      "how": { "ja": "お題の字の外枠の長い辺が、書く枠の一辺の何%かを、永・口・明で平均しました。", "en": "The longer side of each character's bounding box as a percentage of the writing box, averaged over 永, 口 and 明." }
+    },
+    {
+      "id": "slant", "group": "chart", "range": [-5, 15], "digits": 1,
+      "name": { "ja": "右上がりの角度", "en": "Upward slant" },
+      "format": { "ja": "{value}度", "en": "{value}°" },
+      "low": { "ja": "水平に近い", "en": "Nearly flat" }, "high": { "ja": "右上がりが強い", "en": "Strongly rising" },
+      "how": { "ja": "横の画(折れる画は角まで)の、書き始めから書き終わりへの角度です。右上がりをプラスにして、全部のお題で平均しました。", "en": "The angle from start to end of each horizontal stroke (up to the corner for turning strokes), with rising to the right as positive, averaged over all tasks." }
+    },
+    {
+      "id": "speed", "group": "chart", "range": [0.5, 3], "digits": 2,
+      "name": { "ja": "書く速さ", "en": "Writing speed" },
+      "format": { "ja": "毎秒 枠の {value}倍 / 1画 {detail}ミリ秒", "en": "{value} boxes/s / {detail} ms per stroke" }, "detailDigits": 0,
+      "low": { "ja": "ゆっくり", "en": "Slow" }, "high": { "ja": "速い", "en": "Fast" },
+      "how": { "ja": "線の長さを、書いていた時間で割りました(書く枠の一辺を1とします)。1画あたりの時間も出しています。", "en": "Stroke length divided by writing time (the side of the box is 1). The time per stroke is also shown." }
+    },
+    {
+      "id": "unevenness", "group": "chart", "range": [0.2, 0.8], "digits": 2,
+      "name": { "ja": "速さのムラ", "en": "Speed variation" },
+      "format": { "ja": "{value}", "en": "{value}" },
+      "low": { "ja": "一定", "en": "Steady" }, "high": { "ja": "ムラがある", "en": "Uneven" },
+      "how": { "ja": "1画の中で速さがどれだけ変わるか(変動係数)です。画の始めと終わりの10%は除きました。", "en": "How much the speed changes within a stroke (coefficient of variation), excluding the first and last 10% of each stroke." }
+    },
+    {
+      "id": "pause", "group": "chart", "range": [150, 700], "digits": 0,
+      "name": { "ja": "ためらい", "en": "Hesitation" },
+      "format": { "ja": "{value}ミリ秒", "en": "{value} ms" },
+      "low": { "ja": "短い", "en": "Short" }, "high": { "ja": "長い", "en": "Long" },
+      "how": { "ja": "ペンを離してから、次の画を書き始めるまでの時間の平均です。", "en": "The average time between lifting the pen and starting the next stroke." }
+    },
+    {
+      "id": "wobble", "group": "chart", "range": [3, 15], "digits": 1,
+      "name": { "ja": "線の揺れ", "en": "Line tremor" },
+      "format": { "ja": "{value}", "en": "{value}" },
+      "low": { "ja": "なめらか", "en": "Smooth" }, "high": { "ja": "揺れがある", "en": "Shaky" },
+      "how": { "ja": "まっすぐな横と縦の画を、近くの点の平均でならした線と比べ、細かいずれの大きさを画の長さで割りました(千分率)。", "en": "Straight strokes are compared with a smoothed copy; the small deviations are divided by the stroke length (per mille)." }
+    },
+    {
+      "id": "pressure", "group": "chart", "range": [20, 80], "digits": 0,
+      "name": { "ja": "筆圧", "en": "Pen pressure" },
+      "format": { "ja": "{value}% / 変化 {detail}", "en": "{value}% / variation {detail}" }, "detailDigits": 2,
+      "low": { "ja": "弱い", "en": "Light" }, "high": { "ja": "強い", "en": "Heavy" },
+      "how": { "ja": "ペンが伝える圧力の平均と、1画の中の変化です。指やマウスでは測れません。", "en": "The average pressure reported by the pen, and how much it changes within a stroke. Not available for fingers or a mouse." }
+    },
+    {
+      "id": "ending", "group": "chart", "range": [0.6, 1.4], "digits": 2,
+      "name": { "ja": "止め・はね・はらいの勢い", "en": "Stroke-ending force" },
+      "format": { "ja": "{value}", "en": "{value}" },
+      "low": { "ja": "控えめ", "en": "Restrained" }, "high": { "ja": "勢いがある", "en": "Forceful" },
+      "how": { "ja": "「永」のはね・はらいで、画の終わりの15%の速さが、画全体の速さの何倍かを平均しました。", "en": "For the hooks and sweeps of 永, the speed of the last 15% of the stroke divided by the stroke's average speed." }
+    },
+    {
+      "id": "center", "group": "chart", "range": [-8, 8], "digits": 1,
+      "name": { "ja": "字の重心", "en": "Center of mass" },
+      "format": { "ja": "上下 {value}% / 左右 {detail}%", "en": "vertical {value}% / horizontal {detail}%" }, "detailDigits": 1,
+      "low": { "ja": "上寄り", "en": "Toward the top" }, "high": { "ja": "下寄り", "en": "Toward the bottom" },
+      "how": { "ja": "線を等しい間隔の点に置き直し、その平均が字の外枠の中心からどれだけずれるかです(プラスは下・右)。", "en": "The average of evenly spaced points along the lines, measured from the center of the character's box (positive is down / right)." }
+    },
+    {
+      "id": "start", "group": "expert", "range": [5, 40], "digits": 0,
+      "name": { "ja": "始筆(書き始め)", "en": "Stroke entry" },
+      "format": { "ja": "打ち込み {value}度 / 止まり {detail}ミリ秒", "en": "entry angle {value}° / pause {detail} ms" }, "detailDigits": 0,
+      "low": { "ja": "素直に入る", "en": "Direct" }, "high": { "ja": "打ち込みが強い", "en": "Strong entry" },
+      "how": { "ja": "横と縦の画で、書き始めの10%の向きと画全体の向きの差(打ち込みの角度)と、書き始めで止まっていた時間です。", "en": "For horizontal and vertical strokes, the angle between the first 10% and the whole stroke, and how long the pen rested at the start." }
+    },
+    {
+      "id": "hook", "group": "expert", "range": [0.6, 1.4], "digits": 2,
+      "name": { "ja": "終筆(はね)", "en": "Stroke ending (hook)" },
+      "format": { "ja": "{value}", "en": "{value}" },
+      "low": { "ja": "弱い", "en": "Weak" }, "high": { "ja": "強い", "en": "Strong" },
+      "how": { "ja": "「永」の2画目のはねで、終わりの15%の速さが画全体の速さの何倍かです。", "en": "For the hook of the 2nd stroke of 永, the speed of the last 15% divided by the stroke's average speed." }
+    },
+    {
+      "id": "sweep", "group": "expert", "range": [0.6, 1.4], "digits": 2,
+      "name": { "ja": "終筆(はらい)", "en": "Stroke ending (sweep)" },
+      "format": { "ja": "{value}", "en": "{value}" },
+      "low": { "ja": "短く控えめ", "en": "Short" }, "high": { "ja": "長く勢いがある", "en": "Long and forceful" },
+      "how": { "ja": "「永」のはらい(3〜5画目)で、終わりの15%の速さが画全体の速さの何倍かを平均しました。", "en": "For the sweeps of 永 (strokes 3–5), the speed of the last 15% divided by the stroke's average speed." }
+    },
+    {
+      "id": "join", "group": "expert", "range": [-3, 10], "digits": 1,
+      "name": { "ja": "接筆(左上のつなぎ目)", "en": "Top-left joint" },
+      "format": { "ja": "すき間 {value}%", "en": "gap {value}%" },
+      "low": { "ja": "閉じる", "en": "Closed" }, "high": { "ja": "開く", "en": "Open" },
+      "how": { "ja": "「口」と「明」の日で、1画目と2画目の書き始めの距離を字の大きさに対する%で出しました。2画目が1画目より左から始まるとマイナス(閉じる)です。", "en": "In 口 and the 日 of 明, the distance between the starts of strokes 1 and 2 as a percentage of the character size. Negative (closed) when stroke 2 starts left of stroke 1." }
+    },
+    {
+      "id": "corner", "group": "expert", "range": [2, 15], "digits": 1,
+      "name": { "ja": "転折(右上の角)", "en": "Top-right corner" },
+      "format": { "ja": "{value}", "en": "{value}" },
+      "low": { "ja": "角張る", "en": "Angular" }, "high": { "ja": "丸い", "en": "Rounded" },
+      "how": { "ja": "2画目の角で、向きが全体の20%から80%まで変わる間の線の長さです(字の大きさに対する%)。短いほど角張っています。", "en": "At the corner of stroke 2, the length of line over which the direction changes from 20% to 80% of the turn (percent of character size). Shorter is more angular." }
+    },
+    {
+      "id": "radical", "group": "expert", "range": [0, 20], "digits": 1,
+      "name": { "ja": "へんとつくり", "en": "Left and right parts" },
+      "format": { "ja": "間 {value}% / 高さの比 {detail}", "en": "gap {value}% / height ratio {detail}" }, "detailDigits": 2,
+      "low": { "ja": "狭い", "en": "Narrow" }, "high": { "ja": "広い", "en": "Wide" },
+      "how": { "ja": "「明」の日(1〜4画)と月(5〜8画)の間を字の幅に対する%で、日の高さ÷月の高さを比で出しました。", "en": "The gap between 日 (strokes 1–4) and 月 (strokes 5–8) of 明 as a percentage of the width, and the height of 日 divided by that of 月." }
+    },
+    {
+      "id": "order", "group": "expert",
+      "name": { "ja": "筆順", "en": "Stroke order" },
+      "how": { "ja": "書いた画を手本の画(書き始め・書き終わり・向き)と照らし合わせ、順番が手本と違う画を出しました。", "en": "Each stroke is matched to the model strokes (start, end and direction); strokes written in a different order are listed." }
+    },
+    {
+      "id": "spacing", "group": "expert", "range": [5, 50], "digits": 0,
+      "name": { "ja": "配字(字の間と並び)", "en": "Spacing and alignment" },
+      "format": { "ja": "字間 {value}% / 上下のずれ {detail}%", "en": "spacing {value}% / vertical drift {detail}%" }, "detailDigits": 0,
+      "low": { "ja": "字間が狭い", "en": "Tight" }, "high": { "ja": "字間が広い", "en": "Wide" },
+      "how": { "ja": "名前を字ごとに分け、字と字の間を字の高さに対する%で、字の上下の位置のずれ(標準偏差)も出しました。", "en": "Your name is split into characters; the gap between them as a percentage of character height, and how much they drift up and down (standard deviation)." }
+    },
+    {
+      "id": "continuity", "group": "expert", "range": [100, 500], "digits": 0,
+      "name": { "ja": "連続性(続け書き)", "en": "Continuity" },
+      "format": { "ja": "ペンを離す時間 {value}ミリ秒 / 1字 {detail}画", "en": "pen-up {value} ms / {detail} strokes per character" }, "detailDigits": 1,
+      "low": { "ja": "続けて書く", "en": "Connected" }, "high": { "ja": "一画ずつ離す", "en": "Separated" },
+      "how": { "ja": "名前で、画と画の間にペンを離していた時間の平均と、1字あたりの画数です。", "en": "In your name, the average pen-up time between strokes and the number of strokes per character." }
+    },
+    {
+      "id": "spread", "group": "expert", "range": [50, 150], "digits": 0,
+      "name": { "ja": "書き方のばらつき", "en": "Consistency" },
+      "format": { "ja": "{value}", "en": "{value}" },
+      "low": { "ja": "そろっている", "en": "Consistent" }, "high": { "ja": "ばらつく", "en": "Varied" },
+      "how": { "ja": "横画の角度・縦画の傾き・字の大きさ・終筆の勢いが、お題の間でどれだけばらつくかを、それぞれの目安で割って平均しました(100が目安)。", "en": "How much horizontal angles, vertical tilt, character size and stroke-ending force vary across tasks, each divided by a typical value and averaged (100 is typical)." }
+    }
+  ],
+  "readings": [
+    { "item": "slant", "high": { "ja": "右上がりが強めです。規則や筋道を大切にし、きちんと物事を進める人と言われます。", "en": "Your strokes rise strongly. This is said to suggest someone who values rules and order." }, "low": { "ja": "横の線が水平に近めです。形にとらわれず、合理的に考える人と言われます。", "en": "Your horizontal strokes are nearly flat. This is said to suggest a rational thinker, not bound by convention." } },
+    { "item": "join", "high": { "ja": "左上のつなぎ目が開いています。開放的で、新しい物を受け入れやすい人と言われます。", "en": "Your top-left joints are open. This is said to suggest an open person who welcomes new things." }, "low": { "ja": "左上のつなぎ目が閉じています。慎重で、用心深い人と言われます。", "en": "Your top-left joints are closed. This is said to suggest a careful, cautious person." } },
+    { "item": "corner", "high": { "ja": "角が丸めです。柔軟で、人当たりのやわらかい人と言われます。", "en": "Your corners are rounded. This is said to suggest a flexible, gentle person." }, "low": { "ja": "角が角張っています。几帳面で、けじめを大切にする人と言われます。", "en": "Your corners are angular. This is said to suggest a meticulous person who values clear lines." } },
+    { "item": "hook", "high": { "ja": "はねが強めです。粘り強く、責任感のある人と言われます。", "en": "Your hooks are strong. This is said to suggest persistence and a sense of responsibility." }, "low": { "ja": "はねが控えめです。こだわりすぎず、さっぱりした人と言われます。", "en": "Your hooks are light. This is said to suggest an easygoing person who doesn't dwell on things." } },
+    { "item": "sweep", "high": { "ja": "はらいに勢いがあります。積極的で、外に向かう力が強い人と言われます。", "en": "Your sweeps are forceful. This is said to suggest an active, outgoing person." }, "low": { "ja": "はらいが控えめです。慎み深く、控えめな人と言われます。", "en": "Your sweeps are restrained. This is said to suggest a modest, reserved person." } },
+    { "item": "size", "high": { "ja": "字が大きめです。おおらかで、自分を表に出せる人と言われます。", "en": "Your characters are large. This is said to suggest a generous, expressive person." }, "low": { "ja": "字が小さめです。集中力があり、細かい事に気が付く人と言われます。", "en": "Your characters are small. This is said to suggest focus and attention to detail." } },
+    { "item": "spacing", "high": { "ja": "字の間が広めです。マイペースで、人と適度な距離を保つ人と言われます。", "en": "Your characters are widely spaced. This is said to suggest someone who goes at their own pace and keeps a comfortable distance." }, "low": { "ja": "字の間が狭めです。人との距離が近く、親しみやすい人と言われます。", "en": "Your characters are closely spaced. This is said to suggest a friendly person who stays close to others." } },
+    { "item": "speed", "high": { "ja": "書くのが速めです。決断が早く、行動的な人と言われます。", "en": "You write fast. This is said to suggest quick decisions and action." }, "low": { "ja": "書くのがゆっくりです。丁寧で、じっくり考える人と言われます。", "en": "You write slowly. This is said to suggest a careful, thoughtful person." } },
+    { "item": "pressure", "high": { "ja": "筆圧が強めです。意志が強く、エネルギッシュな人と言われます。", "en": "Your pressure is heavy. This is said to suggest strong will and energy." }, "low": { "ja": "筆圧が弱めです。繊細で、感受性の豊かな人と言われます。", "en": "Your pressure is light. This is said to suggest a sensitive, delicate person." } }
+  ]
+}

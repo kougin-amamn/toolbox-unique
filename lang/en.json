@@ -176,6 +176,47 @@
         "初期値に戻しました。": "Reset to the default.",
         "カメラの利用が許可されていません。ブラウザの設定で許可してください": "Camera access is not allowed. Allow it in your browser settings."
       }
+    },
+    "handwriting-diagnosis": {
+      "title": "Handwriting Diagnosis",
+      "desc": "Measure how you write and get expert-style items and a handwriting reading",
+      "text": {
+        "書き方の癖を測ります": "Measure your handwriting habits",
+        "お題の字「永」「口」「明」と自分の名前を、画面に1回ずつ書いてください。字の形だけでなく、書く速さ・ためらい・筆圧まで測ります。": "Write the characters 永, 口 and 明 and your name on the screen, once each. Besides the shapes, we measure your writing speed, hesitation and pen pressure.",
+        "結果は「書き癖カルテ」「筆跡鑑定の項目」(測った事実)と「筆跡診断」(読み物)に分けて出します。": "Results are split into the Handwriting chart and Expert examination items (measured facts), and the Handwriting reading (for fun).",
+        "筆跡診断は、一般に言われている解釈です。科学的な根拠は乏しく、楽しむための物です。": "The reading uses commonly cited interpretations. They have little scientific support and are meant for fun.",
+        "本物の筆跡鑑定(同じ人が書いたかの判定)には使えません。": "This cannot be used for real forensic handwriting examination (deciding who wrote something).",
+        "書いた線と名前は、この端末の中だけで計算し、保存も送信もしません。": "Your strokes and name are processed only on this device and are never saved or sent.",
+        "筆圧は、圧力を測れるペンで書いた時だけ測れます。": "Pen pressure is measured only with a pressure-sensitive pen.",
+        "準備しています…": "Preparing…",
+        "はじめる": "Start",
+        "書く枠": "Writing box",
+        "書き直す": "Clear",
+        "次へ": "Next",
+        "結果を見る": "See results",
+        "書き癖カルテ": "Handwriting chart",
+        "画面に書いた線から測った事実です。項目を押すと、測り方が開きます。": "Facts measured from the strokes you wrote. Tap an item to see how it was measured.",
+        "筆跡鑑定の項目": "Expert examination items",
+        "プロの筆跡鑑定で見る項目を、測れる範囲で出しました。本物の鑑定には使えません。": "Items that professional examiners look at, as far as we can measure them. Not usable for real examinations.",
+        "筆跡診断": "Handwriting reading",
+        "ここからは読み物です。一般に言われている筆跡診断の解釈を、上の値に当てはめました。科学的な根拠は乏しいので、楽しむためにお使いください。": "From here on it's for fun. Commonly cited handwriting interpretations are applied to the values above. They have little scientific support.",
+        "書いた様子": "How you wrote",
+        "もう一度": "Start over",
+        "再生": "Replay",
+        "{字}の書いた様子": "How you wrote {字}",
+        "目立つ片寄りはありませんでした。バランスの取れた書き方と言えそうです。": "No strong tendencies stood out. Your writing seems well balanced.",
+        "画数が手本と違うため測れません": "Not measured: the stroke count differs from the model",
+        "形が手本と大きく違うため測れません": "Not measured: the shape differs a lot from the model",
+        "お題の字の形を読み取れなかったため測れません": "Not measured: the character shapes could not be read",
+        "筆圧を測れるペンで書いた時だけ測れます": "Only with a pressure-sensitive pen",
+        "名前が1字に見えるため測れません": "Not measured: your name looks like one character",
+        "線が少ないため測れません": "Not measured: too few strokes",
+        "{字}は画数が違う({書いた}画 / 手本{手本}画)": "{字}: different stroke count ({書いた} / model {手本})",
+        "{字}は形が手本と大きく違う": "{字}: shape differs a lot from the model",
+        "{字}は手本どおり": "{字}: as in the model",
+        "{字}は{画}画目が手本と違う": "{字}: stroke {画} differs from the model",
+        "お題のデータを読み込めませんでした。ページを読み込み直してください": "Could not load the task data. Please reload the page."
+      }
     }
   },
   "launchers": {

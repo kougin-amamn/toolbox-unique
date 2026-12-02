@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>筆跡診断 | 書き方の癖を測って診断する</title>
+    <meta
+      name="description"
+      content="画面にお題の字と名前を書くと、字の形だけでなく、書く速さ・ためらい・筆圧まで測ります。プロの筆跡鑑定で見る項目と書き癖のカルテ、一般に言われる筆跡診断の読み物を出します。"
+    />
+    <meta property="og:title" content="筆跡診断 | 書き方の癖を測って診断する" />
+    <meta
+      property="og:description"
+      content="画面にお題の字と名前を書くと、字の形だけでなく、書く速さ・ためらい・筆圧まで測ります。プロの筆跡鑑定で見る項目と書き癖のカルテ、一般に言われる筆跡診断の読み物を出します。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:image" content="../../og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./app-icon-handwriting-diagnosis.svg" />
+    <link rel="stylesheet" href="../../common/site.css" />
+    <link rel="stylesheet" href="../../common/tool.css" />
+    <link rel="stylesheet" href="./handwriting-diagnosis.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "筆跡診断",
+        "alternateName": ["Handwriting Diagnosis", "筆跡鑑定", "書き癖診断"],
+        "description": "画面にお題の字と名前を書くと、字の形だけでなく、書く速さ・ためらい・筆圧まで測ります。プロの筆跡鑑定で見る項目と書き癖のカルテ、一般に言われる筆跡診断の読み物を出します。",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any (Webブラウザ)",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "JPY"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-bar">
+      <img src="./app-icon-handwriting-diagnosis.svg" alt="" />
+      <h1 style="margin: 0; font: inherit; flex: 1">筆跡診断</h1>
+    </header>
+    <main class="content">
+      <div class="app">
+        <section class="screen" id="introScreen">
+          <h2 class="screen-title">書き方の癖を測ります</h2>
+          <p class="lead">
+            お題の字「永」「口」「明」と自分の名前を、画面に1回ずつ書いてください。字の形だけでなく、書く速さ・ためらい・筆圧まで測ります。
+          </p>
+          <ul class="notes">
+            <li>
+              結果は「書き癖カルテ」「筆跡鑑定の項目」(測った事実)と「筆跡診断」(読み物)に分けて出します。
+            </li>
+            <li>
+              筆跡診断は、一般に言われている解釈です。科学的な根拠は乏しく、楽しむための物です。
+            </li>
+            <li>本物の筆跡鑑定(同じ人が書いたかの判定)には使えません。</li>
+            <li>書いた線と名前は、この端末の中だけで計算し、保存も送信もしません。</li>
+            <li>筆圧は、圧力を測れるペンで書いた時だけ測れます。</li>
+          </ul>
+          <p class="status" id="statusText">準備しています…</p>
+          <button class="pill primary" id="startBtn" type="button" disabled>はじめる</button>
+        </section>
+
+        <section class="screen" id="taskScreen" hidden>
+          <p class="progress" id="progressText">1 / 4</p>
+          <h2 class="task-title" id="taskTitle">永</h2>
+          <p class="task-hint" id="taskHint"></p>
+          <div class="pad" id="pad">
+            <canvas id="padCanvas" aria-label="書く枠"></canvas>
+          </div>
+          <div class="actions">
+            <button class="pill" id="clearBtn" type="button" disabled>書き直す</button>
+            <button class="pill primary" id="nextBtn" type="button" disabled>次へ</button>
+          </div>
+        </section>
+
+        <section class="screen" id="resultScreen" hidden>
+          <h2 class="section-title">書き癖カルテ</h2>
+          <p class="section-note">
+            画面に書いた線から測った事実です。項目を押すと、測り方が開きます。
+          </p>
+          <div class="items" id="chartItems"></div>
+
+          <h2 class="section-title">筆跡鑑定の項目</h2>
+          <p class="section-note">
+            プロの筆跡鑑定で見る項目を、測れる範囲で出しました。本物の鑑定には使えません。
+          </p>
+          <div class="items" id="expertItems"></div>
+
+          <h2 class="section-title">筆跡診断</h2>
+          <div class="reading-card">
+            <p class="reading-note">
+              ここからは読み物です。一般に言われている筆跡診断の解釈を、上の値に当てはめました。科学的な根拠は乏しいので、楽しむためにお使いください。
+            </p>
+            <ul class="readings" id="readingList"></ul>
+          </div>
+
+          <h2 class="section-title">書いた様子</h2>
+          <div class="replays" id="replayList"></div>
+
+          <button class="pill primary" id="againBtn" type="button">もう一度</button>
+        </section>
+      </div>
+    </main>
+    <script src="../../common/log.js"></script>
+    <script src="../../common/env.js"></script>
+    <script src="../../common/site.js"></script>
+    <script src="../../common/tool-kit.js"></script>
+    <script>
+      (window.ToolKit && window.ToolKit.media) ||
+        document.body.insertAdjacentHTML(
+          'afterbegin',
+          '<p style="margin:16px;padding:12px 14px;border-radius:12px;background:#fdecec;color:#c93a3a;font:14px/1.6 sans-serif">共通ファイル(common/)を読み込めませんでした。https で配信したページ(または http://127.0.0.1 のローカルサーバー)で開いてください。</p>',
+        );
+    </script>
+    <script src="./handwriting-diagnosis-core.js"></script>
+    <script src="./handwriting-diagnosis.js"></script>
+  </body>
+</html>

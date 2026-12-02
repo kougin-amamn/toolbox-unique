@@ -64,6 +64,10 @@
     "flicker-checker": {
       "title": "チラつきチェッカー",
       "desc": "蛍光灯やLEDのチラつきをカメラの縞模様で調べる"
+    },
+    "handwriting-diagnosis": {
+      "title": "筆跡診断",
+      "desc": "書き方の癖を測って、筆跡鑑定の項目と診断を出す"
     }
   },
   "launchers": {
