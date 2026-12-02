@@ -10,14 +10,25 @@
   "mapping": {
     "light": { "toneContrast": [0.85, 1.1], "toneLift": [-0.2, 0.5] },
     "saturation": { "chroma": [1.0, 1.25] },
-    "omission": { "smoothRadius": [0.0029, 0.0078], "smoothEpsilon": [0.0004, 0.004] }
+    "omission": { "smoothRadius": [0.0029, 0.0078], "smoothEpsilon": [0.0004, 0.004] },
+    "direction": { "directionStrength": [0.3, 1.0] }
   },
+  "layers": [
+    { "id": "under", "mode": "cover", "width": 0.042, "aspect": 1.5, "spacing": 0.6, "cap": 1500, "opacity": 1, "jitter": 0.02 },
+    { "id": "form", "width": 0.017, "aspect": 2.0, "spacing": 0.9, "cap": 6000, "opacity": 0.92, "jitter": 0.02, "threshold": 0.02, "importance": 0.5, "iterations": 4, "batch": 2000, "minImprovement": 0.02 },
+    { "id": "color", "width": 0.0063, "aspect": 2.0, "spacing": 0.9, "cap": 20000, "opacity": 0.9, "jitter": 0.03, "threshold": 0.015, "importance": 0.8, "iterations": 4, "batch": 6000, "minImprovement": 0.02 },
+    { "id": "detail", "width": 0.0021, "aspect": 1.8, "spacing": 1.0, "cap": 25000, "opacity": 0.9, "jitter": 0.015, "threshold": 0.03, "importance": 2.0, "minImportance": 0.25, "iterations": 3, "batch": 10000, "minImprovement": 0.02 },
+    { "id": "light", "mode": "light", "width": [0.0016, 0.0042], "aspect": 1.2, "spacing": 1.5, "cap": 3000, "opacity": 0.85, "jitter": 0.01, "lift": 0.05, "minLightness": 0.7, "minPeak": 0.04, "maxImportance": 0.2 }
+  ],
   "fixed": {
     "analysisLongSide": 1024,
     "toneSigma": 0.0156,
+    "toneEpsilon": 0.01,
     "structureSigma": 0.003,
     "importanceRadius": 0.004,
     "colorDistanceSigma": 0.006,
-    "directionGrid": 32
+    "directionGrid": 32,
+    "seed": 1,
+    "bristle": 0.06
   }
 }

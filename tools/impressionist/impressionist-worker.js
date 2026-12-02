@@ -1,9 +1,14 @@
-/* 印象派アトリエの Worker の入口。画面の外で、前処理・平滑化・局所トーン・色彩補正・方向場・重要度を計算し、
-   「仕組みを見る」の表示用の画像と、時間を返す。止める時は画面の側が terminate する */
-importScripts('./impressionist-color.js', './impressionist-analysis.js');
+/* 印象派アトリエの Worker の入口。画面の外で、前処理・平滑化・局所トーン・色彩補正・方向場・重要度を計算して
+   「仕組みを見る」の表示用の画像を返し、続けて層ごとに筆を決めて返す。止める時は画面の側が terminate する */
+importScripts(
+  './impressionist-color.js',
+  './impressionist-analysis.js',
+  './impressionist-planner.js',
+);
 
 var C = self.ImpressionistColor,
-  A = self.ImpressionistAnalysis;
+  A = self.ImpressionistAnalysis,
+  P = self.ImpressionistPlanner;
 
 self.onmessage = function (event) {
   if (event.data.type !== 'start') return;
@@ -65,17 +70,27 @@ function analyze(message) {
   }
   step('smooth');
 
-  /* 局所トーン: 輝度で計算し、OKLab の L に cbrt(Y'/Y) を掛けて反映する(L はおよそ輝度の立方根なので) */
-  var localMean = A.blur(sy, w, h, s.toneSigma * long),
+  /* 局所トーン: 輝度で計算し、OKLab の L に cbrt(Y'/Y) を掛けて反映する(L はおよそ輝度の立方根なので)。
+     局所の平均を普通のぼかしで取ると、縁をまたいで明るさが混ざり、縁に明るい縁取り(ハロー)が出るので、縁を保つガイドフィルターで取る */
+  var localMean = A.guidedFilter(
+      sy,
+      sy,
+      w,
+      h,
+      Math.max(1, Math.round(s.toneSigma * long)),
+      s.toneEpsilon,
+    ),
     toneR = new Float32Array(n),
     toneG = new Float32Array(n),
     toneB = new Float32Array(n),
     colorR = new Float32Array(n),
     colorG = new Float32Array(n),
-    colorB = new Float32Array(n);
+    colorB = new Float32Array(n),
+    tonedLightness = new Float32Array(n);
   for (var t = 0; t < n; t++) {
     var toned = C.toneOf(sy[t], localMean[t], s.toneContrast, s.toneLift),
       L = Math.min(1, lightness[t] * Math.cbrt(toned / Math.max(sy[t], 1e-6)));
+    tonedLightness[t] = L;
     var toneRgb = C.linearOfOklab(L, labA[t], labB[t]);
     toneR[t] = clamp01(toneRgb[0]);
     toneG[t] = clamp01(toneRgb[1]);
@@ -115,6 +130,17 @@ function analyze(message) {
   step('importance');
 
   var gradientTop = A.percentileOf(magnitude, 0.99);
+  /* 筆の配置に使う物は、表示用の画像を送る前に取っておく(送ると使えなくなる物があるため) */
+  var paintInput = {
+    width: w,
+    height: h,
+    seed: s.seed,
+    color: { r: srgbPlaneOf(colorR), g: srgbPlaneOf(colorG), b: srgbPlaneOf(colorB) },
+    lightness: tonedLightness,
+    angle: field.angle,
+    confidence: field.confidence,
+    importance: importance,
+  };
   var maps = {
     luminance: grayImage(y, true),
     smoothed: colorImage(sr, sg, sb),
@@ -144,6 +170,34 @@ function analyze(message) {
     },
     transfer,
   );
+  paint(paintInput, s, timings);
+}
+
+/* 層ごとに筆を決め、できた層から送る。最後に誤差の表示用の画像を送る */
+function paint(input, s, timings) {
+  var state = P.createState(input),
+    total = 0;
+  s.layers.forEach(function (layer, index) {
+    var started = performance.now(),
+      strokes = P.planLayer(state, layer, s, s.seed * 100 + index + 1),
+      ms = Math.round(performance.now() - started);
+    total += strokes.length / P.FIELDS;
+    timings.push({ step: 'layer-' + layer.id, ms: ms });
+    self.postMessage({ type: 'layer', index: index, id: layer.id, strokes: strokes, ms: ms }, [
+      strokes.buffer,
+    ]);
+  });
+  var error = P.errorPlaneOf(state),
+    image = heatImage(A.normalizedOf(error, 0.2));
+  self.postMessage({ type: 'done', strokes: total, timings: timings, error: image }, [
+    image.buffer,
+  ]);
+}
+
+function srgbPlaneOf(linear) {
+  var out = new Float32Array(linear.length);
+  for (var i = 0; i < linear.length; i++) out[i] = C.srgbOf(linear[i]);
+  return out;
 }
 
 function clamp01(v) {

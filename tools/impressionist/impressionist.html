@@ -71,10 +71,12 @@
         <section class="screen" id="workScreen" hidden>
           <div class="stage">
             <canvas id="preview" aria-label="プレビュー"></canvas>
+            <canvas id="paint" aria-label="絵" hidden></canvas>
           </div>
           <p class="status" id="statusText" role="status"></p>
           <h2 class="panel-title">仕組みを見る</h2>
           <div class="chips" id="mapChips">
+            <button class="chip" type="button" data-map="painting">絵</button>
             <button class="chip" type="button" data-map="original">元の写真</button>
             <button class="chip" type="button" data-map="luminance">輝度</button>
             <button class="chip" type="button" data-map="smoothed">平滑化</button>
@@ -83,15 +85,26 @@
             <button class="chip" type="button" data-map="gradient">勾配</button>
             <button class="chip" type="button" data-map="direction">方向場</button>
             <button class="chip" type="button" data-map="importance">重要度</button>
+            <button class="chip" type="button" data-map="error">誤差</button>
+          </div>
+          <div class="chips" id="layerChips" hidden>
+            <button class="chip" type="button" data-layer="0">下塗りまで</button>
+            <button class="chip" type="button" data-layer="1">基本形状まで</button>
+            <button class="chip" type="button" data-layer="2">色彩まで</button>
+            <button class="chip" type="button" data-layer="3">細部まで</button>
+            <button class="chip" type="button" data-layer="4">光まで</button>
           </div>
           <p class="legend" id="legendText"></p>
           <div class="legend-bar" id="legendBar" hidden></div>
           <p class="timings" id="timingText"></p>
           <div class="actions">
+            <button class="pill" id="skipBtn" type="button" hidden>最後まで飛ばす</button>
             <button class="pill" id="cancelBtn" type="button">取り消す</button>
             <button class="pill" id="otherBtn" type="button" hidden>別の写真</button>
           </div>
-          <p class="note">今は解析と「仕組みを見る」までです。筆で描く機能は次の段階で作ります。</p>
+          <p class="note">
+            今は筆で描くところまでです。プリセット・スライダー・保存は次の段階で作ります。
+          </p>
         </section>
       </div>
     </main>
@@ -106,6 +119,10 @@
           '<p style="margin:16px;padding:12px 14px;border-radius:12px;background:#fdecec;color:#c93a3a;font:14px/1.6 sans-serif">共通ファイル(common/)を読み込めませんでした。https で配信したページ(または http://127.0.0.1 のローカルサーバー)で開いてください。</p>',
         );
     </script>
+    <script src="./impressionist-color.js"></script>
+    <script src="./impressionist-analysis.js"></script>
+    <script src="./impressionist-planner.js"></script>
+    <script src="./impressionist-renderer.js"></script>
     <script src="./impressionist.js"></script>
   </body>
 </html>

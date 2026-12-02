@@ -11,7 +11,7 @@
 | `node tests/smoke.js tools/<slug> --logs` | 上に加えて、各ページのログを出す | — |
 | `node tests/scenarios/flicker-checker.js` | チラつきチェッカー: 偽のカメラで、許可済みなら開いてすぐ測る・誤検出しない・ボタンの幅・校正の案内・英語の画面 | 10秒 |
 | `node tests/scenarios/handwriting-diagnosis.js` | 筆跡診断: マウスで4つのお題を書き、書き直し・結果の3つの見出し・再生・もう一度・ログに座標が無い・英語の画面 | 15秒 |
-| `node tests/scenarios/impressionist.js` | 印象派アトリエ(段1): 合成画像の解析・仕組みの8つの表示・取り消し・壊れた画像・WebGL2 が無い時・外への通信が無い | 20秒 |
+| `node tests/scenarios/impressionist.js` | 印象派アトリエ(段2): 合成画像を解析して筆で描き終える・最後まで飛ばす・層ごとの表示・仕組みの9つの表示・取り消し・壊れた画像・WebGL2 が無い時・外への通信が無い | 40秒 |
 | `node tests/scenarios/color-theme.js` | カラーテーマ: 一覧から選ぶと色が変わる、読み込み直しても残る、標準に戻せる、エラーが出ない | 3秒 |
 
 出力は合格なら `OK <名前>` の1行、不合格なら理由を並べます。

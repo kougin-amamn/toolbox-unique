@@ -113,6 +113,9 @@
   background: #202124;
   overflow: hidden;
 }
+.stage canvas[hidden] {
+  display: none;
+}
 .stage canvas {
   display: block;
   max-width: 100%;

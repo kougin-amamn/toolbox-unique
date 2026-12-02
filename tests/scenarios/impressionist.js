@@ -1,6 +1,7 @@
-/* 印象派アトリエの通し試験(docs/design/impressionist.md の T-07・T-08。段1 の範囲)。
-   試験用の画像を解析して「仕組みを見る」の各表示が出る・取り消せる・壊れた画像と WebGL2 が無い時の案内・外への通信が無いことを、
-   日本語と英語で確かめる。使い方: node tests/scenarios/impressionist.js */
+/* 印象派アトリエの通し試験(docs/design/impressionist.md の T-07・T-08。段2 の範囲)。
+   試験用の画像を解析して筆で描き終える・最後まで飛ばす・層ごとの表示・「仕組みを見る」の各表示・取り消し・
+   壊れた画像と WebGL2 が無い時の案内・外への通信が無いことを、日本語と英語で確かめる。
+   使い方: node tests/scenarios/impressionist.js */
 const { launch, report, splitErrors } = require('../lib/harness');
 
 const PAGE = 'tools/impressionist/impressionist.html';
@@ -14,21 +15,59 @@ const GL = ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
       const { page, logs, context } = await site.open(PAGE, { locale });
       const outside = [];
       page.on('request', (r) => {
-        if (!/^(https?:\/\/(127\.0\.0\.1|localhost)|data:|blob:)/.test(r.url())) outside.push(r.url());
+        if (!/^(https?:\/\/(127\.0\.0\.1|localhost)|data:|blob:)/.test(r.url()))
+          outside.push(r.url());
       });
       await page.waitForFunction(() => window.I18n && I18n.isReady());
       await page.waitForTimeout(300);
-      if (!(await page.isHidden('#unsupportedText'))) problems.push(`${locale}: WebGL2 があるのに使えないと出る`);
+      if (!(await page.isHidden('#unsupportedText')))
+        problems.push(`${locale}: WebGL2 があるのに使えないと出る`);
 
-      /* 解析して、各表示に切り替えられる */
+      /* 解析して、筆で描き終える(途中で最後まで飛ばす) */
       await page.click('[data-sample="rings"]');
-      await page.waitForFunction(() => !document.getElementById('otherBtn').hidden, null, { timeout: 30000 });
+      await page.waitForFunction(() => !document.getElementById('skipBtn').hidden, null, {
+        timeout: 30000,
+      });
+      await page.waitForTimeout(400);
+      await page.click('#skipBtn');
+      await page.waitForFunction(() => !document.getElementById('otherBtn').hidden, null, {
+        timeout: 120000,
+      });
       const status = (await page.textContent('#statusText')).trim();
-      if (!/解析しました|Analyzed/.test(status)) problems.push(`${locale}: 解析の結果が「${status}」`);
-      const pressed = await page.getAttribute('[data-map="direction"]', 'aria-pressed');
-      if (pressed !== 'true') problems.push(`${locale}: 解析の後に方向場が選ばれていない`);
+      if (!/描き終えました|Finished/.test(status))
+        problems.push(`${locale}: 描画の結果が「${status}」`);
+      const pressed = await page.getAttribute('[data-map="painting"]', 'aria-pressed');
+      if (pressed !== 'true') problems.push(`${locale}: 描き終えた時に絵が選ばれていない`);
+      if (await page.isHidden('#layerChips')) problems.push(`${locale}: 層ごとの表示が出ない`);
+      /* 絵は下地の色だけでなく、画素の色がばらついている(筆が描かれている) */
+      const paintedColors = await page.evaluate(() => {
+        const c = document.getElementById('paint');
+        const copy = document.createElement('canvas');
+        copy.width = c.width;
+        copy.height = c.height;
+        copy.getContext('2d').drawImage(c, 0, 0);
+        const d = copy.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        const set = new Set();
+        for (let i = 0; i < d.length; i += 4 * 97)
+          set.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4));
+        return set.size;
+      });
+      if (paintedColors < 20) problems.push(`${locale}: 絵に色が少ない(${paintedColors})`);
+      await page.click('[data-layer="0"]');
+      if ((await page.getAttribute('[data-layer="0"]', 'aria-pressed')) !== 'true')
+        problems.push(`${locale}: 下塗りまでの表示に切り替わらない`);
       const seen = new Set();
-      for (const map of ['original', 'luminance', 'smoothed', 'tone', 'color', 'gradient', 'direction', 'importance']) {
+      for (const map of [
+        'original',
+        'luminance',
+        'smoothed',
+        'tone',
+        'color',
+        'gradient',
+        'direction',
+        'importance',
+        'error',
+      ]) {
         await page.click(`[data-map="${map}"]`);
         const pixel = await page.evaluate(() => {
           const c = document.getElementById('preview');
@@ -38,13 +77,15 @@ const GL = ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
         const legend = (await page.textContent('#legendText')).trim();
         if (!legend || /\{/.test(legend)) problems.push(`${locale}: ${map} の説明が「${legend}」`);
       }
-      if (seen.size < 5) problems.push(`${locale}: 表示を切り替えても画像がほとんど変わらない(${seen.size})`);
+      if (seen.size < 6)
+        problems.push(`${locale}: 表示を切り替えても画像がほとんど変わらない(${seen.size})`);
 
       /* 取り消し */
       await page.click('#otherBtn');
       await page.click('[data-sample="sky"]');
       await page.click('#cancelBtn');
-      if (await page.isHidden('#startScreen')) problems.push(`${locale}: 取り消しても最初に戻らない`);
+      if (await page.isHidden('#startScreen'))
+        problems.push(`${locale}: 取り消しても最初に戻らない`);
 
       /* 壊れた画像 */
       await page.setInputFiles('#fileInput', {
@@ -52,14 +93,23 @@ const GL = ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
         mimeType: 'image/jpeg',
         buffer: Buffer.from('not really a jpeg'),
       });
-      await page.waitForFunction(() => document.getElementById('startStatus').textContent.trim().length > 0);
+      await page.waitForFunction(
+        () => document.getElementById('startStatus').textContent.trim().length > 0,
+      );
       await page.waitForTimeout(300);
       const broken = (await page.textContent('#startStatus')).trim();
-      if (!/壊れている|damaged/.test(broken)) problems.push(`${locale}: 壊れた画像の案内が「${broken}」`);
+      if (!/壊れている|damaged/.test(broken))
+        problems.push(`${locale}: 壊れた画像の案内が「${broken}」`);
 
       if (outside.length) problems.push(`${locale}: 外への通信がある: ${outside.join(' ')}`);
-      if (!logs.some((l) => /解析を終えました\(合計 \d+ms/.test(l))) problems.push(`${locale}: 解析のログが無い`);
-      if (!logs.some((l) => /解析を取り消しました/.test(l))) problems.push(`${locale}: 取り消しのログが無い`);
+      if (!logs.some((l) => /解析を終えました\(合計 \d+ms/.test(l)))
+        problems.push(`${locale}: 解析のログが無い`);
+      if (!logs.some((l) => /描き終えました\(筆 \d+本/.test(l)))
+        problems.push(`${locale}: 描き終えたログが無い`);
+      if (logs.filter((l) => /層を描きました/.test(l)).length !== 5)
+        problems.push(`${locale}: 層のログが5つない`);
+      if (!logs.some((l) => /(解析|描画)を取り消しました/.test(l)))
+        problems.push(`${locale}: 取り消しのログが無い`);
       const { real } = splitErrors(logs);
       if (real.length) problems.push(`${locale}: エラー: ` + real.join(' / '));
       await context.close();
@@ -77,10 +127,11 @@ const GL = ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
     await page.waitForTimeout(500);
     if (await page.isHidden('#unsupportedText')) problems.push('WebGL2 が無いのに案内が出ない');
     if (!(await page.isHidden('#fileLabel'))) problems.push('WebGL2 が無いのに写真を選べる');
-    if (!logs.some((l) => /WebGL2 が使えない/.test(l))) problems.push('WebGL2 が無い時の警告のログが無い');
+    if (!logs.some((l) => /WebGL2 が使えない/.test(l)))
+      problems.push('WebGL2 が無い時の警告のログが無い');
     await context.close();
   } finally {
     await site.close();
   }
-  process.exit(report('印象派アトリエ(段1)', problems) ? 0 : 1);
+  process.exit(report('印象派アトリエ(段2)', problems) ? 0 : 1);
 })();

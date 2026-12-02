@@ -1,5 +1,6 @@
-/* 印象派アトリエの画面の動き(段1: 読み込み・解析・仕組みを見る)。
-   画像を長辺 1024px に縮めて Worker(impressionist-worker.js)で解析し、表示用の画像を切り替えて見せる。共通の log・ToolKit・I18n を使う */
+/* 印象派アトリエの画面の動き(段2: 読み込み・解析・仕組みを見る・筆の多層描画とアニメーション)。
+   画像を長辺 1024px に縮めて Worker(impressionist-worker.js)で解析と筆の配置を行い、届いた層から
+   ImpressionistRenderer(WebGL2)で描いていく。共通の log・ToolKit・I18n を使う */
 (function () {
   'use strict';
   var $ = function (id) {
@@ -15,8 +16,18 @@
     structure: '方向場',
     importance: '重要度',
     maps: '表示の準備',
+    'layer-under': '下塗り',
+    'layer-form': '基本形状',
+    'layer-color': '色彩',
+    'layer-detail': '細部',
+    'layer-light': '光',
   };
+  var FRAMES_PER_LAYER = 75; // アニメーションで、1つの層を描くのにかけるフレームの数(約 1.2 秒)
   var LEGENDS = {
+    painting:
+      '筆触だけで描いた絵です。下塗り → 基本形状 → 色彩 → 細部 → 光の順に、大きな筆から小さな筆へ重ねています。元の写真の画素は使っていません。',
+    error:
+      '描いた絵と、色彩補正の後の画像との色の差(OKLab)です。紫 0 〜 黄 0.2 以上。全部を写真に合わせることは目的にしていません。',
     original: '読み込んだ写真(長辺 1024px に縮めた物)です。',
     luminance:
       '線形RGBから求めた輝度 Y = 0.2126R + 0.7152G + 0.0722B を、見やすいように sRGB に直して表示しています(黒 0 〜 白 1)。',
@@ -33,13 +44,22 @@
   };
 
   var preview = $('preview'),
-    previewContext = preview.getContext('2d');
+    previewContext = preview.getContext('2d'),
+    paintCanvas = $('paint'),
+    P = window.ImpressionistPlanner;
   var presets = null,
     worker = null,
     source = null,
     result = null,
     currentMap = 'original',
-    startedAt = 0;
+    startedAt = 0,
+    renderer = null,
+    queue = [],
+    painted = 0,
+    finished = false,
+    skipping = false,
+    animating = false,
+    errorImage = null;
 
   function say(text, vars) {
     return window.I18n ? I18n.say(text, vars) : log.format(text, vars);
@@ -54,7 +74,7 @@
 
   /* 0〜100 の値を、mapping の [最小, 最大] で内部の値に直す */
   function settingsOf(preset) {
-    var settings = Object.assign({}, presets.fixed);
+    var settings = Object.assign({ layers: presets.layers }, presets.fixed);
     Object.keys(presets.mapping).forEach(function (key) {
       var value = preset.values[key] / 100;
       Object.keys(presets.mapping[key]).forEach(function (name) {
@@ -191,11 +211,19 @@
     stopWorker();
     source = imageData;
     result = null;
+    errorImage = null;
+    queue = [];
+    painted = 0;
+    finished = false;
+    skipping = false;
     preview.width = imageData.width;
     preview.height = imageData.height;
     previewContext.putImageData(imageData, 0, 0);
+    if (!setUpRenderer(imageData.width, imageData.height)) return;
     setMap('original');
     setMapsEnabled(false);
+    $('layerChips').hidden = true;
+    $('skipBtn').hidden = true;
     $('cancelBtn').hidden = false;
     $('otherBtn').hidden = true;
     $('timingText').textContent = '';
@@ -229,18 +257,12 @@
       });
     } else if (message.type === 'analysis') {
       result = message;
-      stopWorker();
       var total = Math.round(performance.now() - startedAt);
-      $('statusText').textContent = say('解析しました({時間} ミリ秒)', { 時間: total });
-      $('timingText').textContent = message.timings
-        .map(function (t) {
-          return say(STEPS[t.step]) + ' ' + t.ms + 'ms';
-        })
-        .join(' / ');
-      $('cancelBtn').hidden = true;
-      $('otherBtn').hidden = false;
-      setMapsEnabled(true);
-      setMap('direction');
+      $('statusText').textContent = '筆を置く場所を決めています…';
+      showTimings(message.timings);
+      setMapsEnabled(true, ['error']);
+      setMap('painting');
+      $('skipBtn').hidden = false;
       log(
         '解析を終えました(合計 ' +
           total +
@@ -252,9 +274,123 @@
             .join(' / ') +
           ')',
       );
+    } else if (message.type === 'layer') {
+      var index = renderer.addLayer(message.strokes);
+      queue.push({
+        index: index,
+        id: message.id,
+        count: message.strokes.length / P.FIELDS,
+        drawn: 0,
+      });
+      log(
+        '層を描きました(' +
+          message.id +
+          ' / ' +
+          message.strokes.length / P.FIELDS +
+          '本 / ' +
+          message.ms +
+          'ms)',
+      );
+      animate();
+    } else if (message.type === 'done') {
+      finished = true;
+      errorImage = message.error;
+      showTimings(message.timings);
+      stopWorker();
+      log(
+        '描き終えました(筆 ' +
+          message.strokes +
+          '本 / 合計 ' +
+          Math.round(performance.now() - startedAt) +
+          'ms)',
+      );
+      animate();
     } else if (message.type === 'error') {
       fail(message.message);
     }
+  }
+
+  function showTimings(timings) {
+    $('timingText').textContent = timings
+      .map(function (t) {
+        return say(STEPS[t.step]) + ' ' + t.ms + 'ms';
+      })
+      .join(' / ');
+  }
+
+  /* ---- 描画とアニメーション ---- */
+
+  function setUpRenderer(width, height) {
+    try {
+      if (!renderer)
+        renderer = ImpressionistRenderer.create(paintCanvas, {
+          paper: P.PAPER,
+          feather: P.FEATHER,
+          bristle: presets.fixed.bristle,
+          onLost: function (state) {
+            if (state === 'lost') {
+              $('statusText').textContent = '描画が中断されました。戻るまで待っています…';
+              log.warn('WebGL の状態が失われました');
+            } else {
+              renderer.drawUpTo(renderer.layerCount() - 1);
+              $('statusText').textContent = '描き直しました';
+              log('WebGL の状態が戻ったので描き直しました');
+            }
+          },
+        });
+      renderer.reset(width, height);
+      return true;
+    } catch (e) {
+      $('startStatus').textContent = '描画の準備ができませんでした(WebGL2)';
+      log.error('描画の準備でエラーが発生しました', e);
+      return false;
+    }
+  }
+
+  /* 届いた層を、1フレームずつ少しずつ描く。「最後まで飛ばす」の時は残りを一度に描く */
+  function animate() {
+    if (animating) return;
+    animating = true;
+    requestAnimationFrame(frame);
+  }
+
+  function frame() {
+    var current = queue[0];
+    if (!current) {
+      animating = false;
+      if (finished) finishPainting();
+      return;
+    }
+    var step = skipping ? current.count : Math.max(1, Math.ceil(current.count / FRAMES_PER_LAYER)),
+      to = Math.min(current.count, current.drawn + step);
+    renderer.draw(current.index, current.drawn, to);
+    painted += to - current.drawn;
+    current.drawn = to;
+    $('statusText').textContent = say('描いています…({層} {本数} 本)', {
+      層: say(STEPS['layer-' + current.id]),
+      本数: painted.toLocaleString(),
+    });
+    if (current.drawn >= current.count) queue.shift();
+    requestAnimationFrame(frame);
+  }
+
+  function finishPainting() {
+    $('statusText').textContent = say('描き終えました(筆 {本数} 本)', {
+      本数: painted.toLocaleString(),
+    });
+    $('skipBtn').hidden = true;
+    $('cancelBtn').hidden = true;
+    $('otherBtn').hidden = false;
+    setMapsEnabled(true);
+    setLayer(renderer.layerCount() - 1, false);
+    if (currentMap === 'painting') $('layerChips').hidden = false;
+  }
+
+  function setLayer(index, redraw) {
+    Array.prototype.forEach.call($('layerChips').querySelectorAll('.chip'), function (chip) {
+      chip.setAttribute('aria-pressed', String(Number(chip.dataset.layer) === index));
+    });
+    if (redraw) renderer.drawUpTo(index);
   }
 
   function fail(error) {
@@ -272,9 +408,10 @@
 
   /* ---- 仕組みを見る ---- */
 
-  function setMapsEnabled(enabled) {
+  function setMapsEnabled(enabled, except) {
     Array.prototype.forEach.call($('mapChips').querySelectorAll('.chip'), function (chip) {
-      chip.disabled = !enabled && chip.dataset.map !== 'original';
+      var off = (except || []).indexOf(chip.dataset.map) >= 0;
+      chip.disabled = off || (!enabled && chip.dataset.map !== 'original');
     });
   }
 
@@ -284,17 +421,27 @@
       chip.setAttribute('aria-pressed', String(chip.dataset.map === name));
     });
     var bar = $('legendBar');
-    bar.hidden = !(name === 'importance' || name === 'gradient' || name === 'luminance');
-    bar.classList.toggle('gray', name !== 'importance');
+    bar.hidden = !/^(importance|gradient|luminance|error)$/.test(name);
+    bar.classList.toggle('gray', name !== 'importance' && name !== 'error');
     $('legendText').textContent = say(LEGENDS[name], {
       半径: result ? result.ranges.radius : '—',
       値: result ? result.ranges.gradientTop.toFixed(3) : '—',
     });
+    var isPainting = name === 'painting';
+    paintCanvas.hidden = !isPainting;
+    preview.hidden = isPainting;
+    $('layerChips').hidden = !(isPainting && finished);
     drawMap();
   }
 
   function drawMap() {
-    if (!source) return;
+    if (!source || currentMap === 'painting') return;
+    if (currentMap === 'error')
+      return previewContext.putImageData(
+        new ImageData(errorImage, source.width, source.height),
+        0,
+        0,
+      );
     if (currentMap === 'original' || !result) return previewContext.putImageData(source, 0, 0);
     if (currentMap === 'direction') return drawDirection();
     previewContext.putImageData(
@@ -345,9 +492,17 @@
     var chip = event.target.closest('.chip');
     if (chip && !chip.disabled) setMap(chip.dataset.map);
   });
+  $('layerChips').addEventListener('click', function (event) {
+    var chip = event.target.closest('.chip');
+    if (chip) setLayer(Number(chip.dataset.layer), true);
+  });
+  $('skipBtn').addEventListener('click', function () {
+    skipping = true;
+  });
   $('cancelBtn').addEventListener('click', function () {
     stopWorker();
-    log('解析を取り消しました');
+    queue = [];
+    log(result ? '描画を取り消しました' : '解析を取り消しました');
     show('start');
   });
   $('otherBtn').addEventListener('click', function () {
