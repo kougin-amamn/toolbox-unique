@@ -1,0 +1,292 @@
+/* ツールのページ共通の土台と部品(tools/ の全ページで共用。ランチャーでは読まない)
+   全ツールで同じだった宣言だけをここに置く。ツールごとの違いは各ツールの css で上書きする */
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Hiragino Sans', 'Yu Gothic', sans-serif;
+  height: 100%;
+  margin: 0;
+}
+html {
+  scroll-padding-top: env(safe-area-inset-top, 0px);
+}
+/* ヘッダを隠した時は、右上のつまみと設定の札(高さ 24px)と本文が重ならないよう、上を空ける。設定の有る無しで変えない */
+.bar-hidden body {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 28px);
+}
+.embed body {
+  padding-top: 0;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.content {
+  align-items: center;
+  display: flex;
+  flex: 1;
+}
+.app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.status {
+  color: var(--sub);
+  text-align: center;
+}
+/* ボタン: まるい形。押した時は common/press.js の波紋。キーボードで押した時だけ薄い色を重ねる(形は変えない) */
+.pill {
+  min-height: 44px; /* 押す所は 44px 以上(デザインコンセプト 3.3) */
+  border: none;
+  border-radius: var(--shape-full);
+  cursor: pointer;
+  transition:
+    box-shadow var(--motion-effects-fast),
+    background-color var(--motion-effects-fast);
+}
+.pill:active:focus-visible:not(:disabled) {
+  box-shadow: var(--press-layer);
+}
+.pill.primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+/* 主なボタンは大きく(M3 Expressive。高さ 56px 以上)。小さいボタン(.small)は除く */
+.pill.primary:not(.small) {
+  min-height: 56px;
+  padding-left: 24px;
+  padding-right: 24px;
+  font-size: var(--type-title-medium);
+  font-weight: 500;
+}
+.pill:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.round {
+  min-width: 44px;
+  min-height: 44px;
+  background: var(--secondary-container);
+  border: none;
+  border-radius: var(--shape-full);
+  color: var(--on-secondary-container);
+  cursor: pointer;
+  transition:
+    box-shadow var(--motion-effects-fast),
+    background-color var(--motion-effects-fast);
+}
+.round:active:focus-visible:not(:disabled) {
+  box-shadow: var(--press-layer);
+}
+.round:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.pill:disabled {
+  cursor: default;
+}
+.note {
+  color: var(--sub);
+}
+.time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 設定シート(ヘッダの設定ボタンで下から出す。広い画面では中央) */
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.18);
+}
+.sheet-panel {
+  width: 100%;
+  max-width: 520px;
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+  padding: 0 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  border-radius: var(--shape-extra-large) var(--shape-extra-large) 0 0;
+  background: var(--surface-container-low);
+  color: var(--on-surface);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.14);
+  animation: sheet-up var(--motion-spatial-default);
+}
+.sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 0 12px;
+  background: var(--surface-container-low);
+  font-size: var(--type-title-large);
+  line-height: 28px;
+  font-weight: 400;
+}
+.sheet-close {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: var(--fn-bg);
+  color: var(--fn-fg);
+  font-size: var(--type-body-large);
+  cursor: pointer;
+}
+.sheet-close:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@media (min-width: 720px) {
+  .sheet {
+    align-items: center;
+  }
+  .sheet-panel {
+    border-radius: var(--shape-extra-large);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-panel {
+    animation: none;
+  }
+}
+/* 埋め込み表示ではヘッダが無いので、設定ボタンを右上に浮かべる */
+.set-float {
+  position: fixed;
+  top: 6px;
+  right: 6px;
+  z-index: 800;
+  border-radius: var(--shape-large);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+/* ツールのページの設定の札: ヘッダを出すつまみ(site.css の .bar-handle)の左に、同じ形・同じ高さで下がる。
+   見た目は小さく、押せる所は ::before で 44px 以上に広げる。ヘッダを出した時は、つまみと一緒にヘッダの下へ下がる */
+.set-tab {
+  position: fixed;
+  top: var(--bar-offset, env(safe-area-inset-top, 0px));
+  right: calc(env(safe-area-inset-right, 0px) + 66px);
+  z-index: 41;
+  width: 46px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 0 var(--shape-small) var(--shape-small);
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: top var(--motion-spatial-default);
+}
+.set-tab svg {
+  width: 16px;
+  height: 16px;
+}
+.set-tab::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -20px;
+}
+
+/* ランチャーへ戻るボタン(ランチャーから開いた時だけ出る) */
+.back-btn {
+  margin-left: -10px;
+  margin-right: -2px;
+}
+/* 横向き(スマホを横にして高さが足りない時)
+   上下の余白とヘッダを詰める。さらに data-land="split" を付けた入れ物は、data-land-main を付けた主役
+   (カメラの映像・文字盤など)を左に、残り(数字・ボタン・設定)を右に並べる。
+   主役は画面の高さに収まる大きさにし、右側が長い時は右だけが流れて主役はその場に留まる。
+   data-land-main="fill" は高さいっぱいに広げる(幅は --land-ratio = 幅÷高さ で決まる。既定 1)。
+   値を付けない data-land-main は大きさを変えず置き場所だけ左にする。
+   各ツールの css は後から読むので、ここは body を付けて優先度を上げる(ツール側の .app や .content の指定に負けないように)。
+   理由: 縦向き前提の縦積みのままだと、横向きでは主役が画面の外へはみ出し、操作のたびにスクロールが要るため */
+@media (orientation: landscape) and (max-height: 600px) {
+  :root {
+    --land-h: calc(
+      100dvh - 60px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+    );
+  }
+  .site-bar {
+    min-height: 42px;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 1px);
+    padding-bottom: 1px;
+  }
+  body > .content {
+    padding-top: 8px;
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    padding-left: calc(env(safe-area-inset-left, 0px) + 16px);
+    padding-right: calc(env(safe-area-inset-right, 0px) + 16px);
+  }
+  body [data-land='split'] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 20px;
+    row-gap: 0;
+    grid-auto-rows: min-content;
+    align-items: start;
+    align-content: start;
+    justify-items: center;
+    width: 100%;
+    max-width: 920px;
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+  /* 右側: 行の間は余白で空ける(主役が複数の行にまたがるので、行の間隔 row-gap は使えない)。
+     行の高さを min-content にするのは、右側が主役より短い時に、空の行へ余分な高さが配られて全体が伸びるのを防ぐため */
+  body [data-land='split'] > :not([data-land-main]) {
+    grid-column: 2;
+    min-width: 0;
+    max-width: 100%;
+    margin-top: 0;
+    margin-bottom: 10px;
+  }
+  body [data-land='split'] > [data-land-main] {
+    grid-column: 1;
+    grid-row: 1 / span 30;
+    position: sticky;
+    top: 0;
+    margin: 0;
+  }
+  body [data-land='split'] > [data-land-main='fill'] {
+    width: min(var(--land-max-w, 52vw), calc(var(--land-h) * var(--land-ratio, 1)));
+    max-width: none;
+    max-height: var(--land-h);
+    height: min(var(--land-h), calc(var(--land-max-w, 52vw) / var(--land-ratio, 1)));
+    aspect-ratio: var(--land-ratio, 1);
+  }
+}
+/* 選ぶ欄と文字の入力欄も、押す所は 44px 以上 */
+main select,
+main input[type='text'],
+main input[type='search'],
+main input[type='number'],
+main input[type='url'] {
+  min-height: 44px;
+}
+/* 札(.chip)は見た目を小さいまま、押せる所だけ上下に広げる(M3 の chip と同じ考え。見た目 32px・押す所 44px) */
+.chip {
+  position: relative;
+}
+.chip::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}

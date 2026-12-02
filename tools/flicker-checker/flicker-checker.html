@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>チラつきチェッカー | 照明のちらつきをカメラで調べる</title>
+    <meta
+      name="description"
+      content="蛍光灯やLED照明のチラつき(フリッカー)を、スマホのカメラに出る縞模様から調べます。チラつきの有無・周波数の目安・明暗差を表示し、電源由来かLEDの調光(PWM)かの手がかりも出します。"
+    />
+    <meta property="og:title" content="チラつきチェッカー | 照明のちらつきをカメラで調べる" />
+    <meta
+      property="og:description"
+      content="蛍光灯やLED照明のチラつき(フリッカー)を、スマホのカメラに出る縞模様から調べます。チラつきの有無・周波数の目安・明暗差を表示し、電源由来かLEDの調光(PWM)かの手がかりも出します。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:image" content="../../og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./app-icon-flicker-checker.svg" />
+    <link rel="stylesheet" href="../../common/site.css" />
+    <link rel="stylesheet" href="../../common/tool.css" />
+    <link rel="stylesheet" href="./flicker-checker.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "チラつきチェッカー",
+        "alternateName": ["Flicker Checker", "フリッカーチェッカー", "フリッカー測定"],
+        "description": "蛍光灯やLED照明のチラつき(フリッカー)を、スマホのカメラに出る縞模様から調べます。チラつきの有無・周波数の目安・明暗差を表示し、電源由来かLEDの調光(PWM)かの手がかりも出します。",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any (Webブラウザ)",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "JPY"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-bar">
+      <img src="./app-icon-flicker-checker.svg" alt="" />
+      <h1 style="margin: 0; font: inherit; flex: 1">チラつきチェッカー</h1>
+      <button class="dbg-btn" id="setBtn" aria-label="設定" title="設定">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="3" />
+          <path
+            d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+          />
+        </svg>
+      </button>
+    </header>
+    <main class="content">
+      <div class="app">
+        <div class="viewer" data-no-ripple>
+          <video id="video" playsinline muted aria-label="カメラの映像"></video>
+          <canvas id="stripeView" class="stripe-view" aria-label="縞を強調した表示" hidden></canvas>
+          <p class="viewer-empty" id="viewerEmpty">カメラの映像がここに出ます</p>
+        </div>
+
+        <div class="verdict" id="verdict" data-level="idle" role="status">
+          <span class="verdict-title" id="verdictTitle">待機中</span>
+          <span class="verdict-sub" id="verdictSub"
+            >照明に照らされた白い壁や紙を映してください</span
+          >
+        </div>
+
+        <p class="status" id="statusText">チラつきを調べるにはカメラの許可が必要です</p>
+        <button
+          class="pill primary"
+          id="cameraBtn"
+          type="button"
+          data-texts="カメラを許可|カメラをオフ|カメラをオン"
+        >
+          カメラを許可
+        </button>
+        <div class="chips">
+          <button class="chip" id="pauseBtn" type="button" data-texts="一時停止|再開" disabled>
+            一時停止
+          </button>
+          <button class="chip" id="resetBtn" type="button" disabled>測り直す</button>
+        </div>
+
+        <section class="panel">
+          <h2 class="panel-title">結果</h2>
+          <dl class="metrics">
+            <div>
+              <dt>周波数の目安</dt>
+              <dd id="hertzText">—</dd>
+            </div>
+            <div>
+              <dt>明暗差</dt>
+              <dd id="depthText">—</dd>
+            </div>
+            <div>
+              <dt>最大の明暗差</dt>
+              <dd id="maxDepthText">—</dd>
+            </div>
+            <div>
+              <dt>信号の強さ</dt>
+              <dd id="snrText">—</dd>
+            </div>
+            <div>
+              <dt>縞の本数</dt>
+              <dd id="cyclesText">—</dd>
+            </div>
+            <div>
+              <dt>明るさ</dt>
+              <dd id="levelText">—</dd>
+            </div>
+          </dl>
+          <p class="hint" id="hintText"></p>
+        </section>
+
+        <section class="panel">
+          <h2 class="panel-title">明るさの変化(画面の端から端まで)</h2>
+          <canvas id="profileGraph" class="graph" aria-label="明るさの変化のグラフ"></canvas>
+          <h2 class="panel-title">周波数の分布</h2>
+          <canvas id="spectrumGraph" class="graph" aria-label="周波数の分布のグラフ"></canvas>
+        </section>
+
+        <details class="help">
+          <summary>フリッカー(チラつき)とは</summary>
+          <h3>どういう現象?</h3>
+          <p>
+            照明が、目では気づかないほどの速さで明るくなったり暗くなったりを繰り返す現象です。1秒間に何回明滅するかを周波数(Hz)で表します。人の目は1秒間に数十回を超える明滅をほとんど感じませんが、明滅そのものは起きています。
+          </p>
+          <h3>なぜ起きる?</h3>
+          <ul>
+            <li>
+              電源の周波数:
+              家庭のコンセントは東日本が50Hz、西日本が60Hzの交流です。電流は1周期に2回ゼロになるため、古い蛍光灯などは100Hz(東日本)または120Hz(西日本)で明滅します。
+            </li>
+            <li>
+              LEDの調光(PWM):
+              LEDを暗くする時、高速でオン・オフを繰り返して明るさを調整する方式があります。暗くするほどオフの時間が長くなり、チラつきが強くなりがちです。
+            </li>
+            <li>
+              電源回路の質:
+              安価なLED電球などは、電流をならす回路が簡単なため、電源の明滅がそのまま光に出ることがあります。
+            </li>
+            <li>寿命・故障: 古くなった蛍光灯は、目に見えるほどのチラつきが出ることがあります。</li>
+          </ul>
+          <h3>どんな影響がある?</h3>
+          <ul>
+            <li>目の疲れや頭痛の原因になると言われています。感じ方には個人差があります。</li>
+            <li>
+              回転する物や動く物が止まって見えたり、コマ送りのように見えたりすることがあります(ストロボ効果)。工場などでは安全上の問題になります。
+            </li>
+            <li>写真や動画に縞模様や明るさのムラが出ます。</li>
+            <li>
+              目に見えるほど遅い明滅は、光に敏感な人の体調に影響することがあります。気になる症状がある時は、医師に相談してください。
+            </li>
+          </ul>
+          <h3>チラつきを減らすには</h3>
+          <ul>
+            <li>「フリッカーフリー」「ちらつきを抑えた」と書かれたLED照明を選びます。</li>
+            <li>
+              蛍光灯なら、インバーター式の器具は数十kHzで点灯するため、チラつきをほとんど感じません。
+            </li>
+            <li>
+              調光できる照明は、明るさを下げすぎるとチラつきが増えることがあります。気になる場合は明るめで使います。
+            </li>
+            <li>チラつきが目に見える古い蛍光灯は、交換の目安です。</li>
+          </ul>
+          <h3>このツールで分かること</h3>
+          <p>
+            スマホのカメラは画面を端から1行ずつ読み取ります(ローリングシャッター)。読み取り中に光が明滅すると、行ごとに明るさが変わって縞模様になります。このツールは、その縞の本数と濃さから、チラつきの有無・周波数・明暗差を推定します。目に見えない速いチラつきも検出できますが、カメラの性能による限界があるため、結果は目安です。
+          </p>
+        </details>
+
+        <details class="help">
+          <summary>使い方と注意</summary>
+          <ol>
+            <li>
+              調べたい照明に照らされた、白い壁や紙を画面いっぱいに映します。照明そのものを直接映すと明るすぎることがあります。
+            </li>
+            <li>チラついていると、映像に縞模様が出ます。右上の小窓は縞を強調した表示です。</li>
+            <li>シャッター速度を変えられる端末では、設定で速くすると縞がはっきりします。</li>
+            <li>
+              周波数は端末ごとに誤差があります。電源由来でチラつく照明を映して「チラつきあり」と出ている時に、設定の「校正」を押すと精度が上がります。
+            </li>
+            <li>机の木目や布の模様を縞と間違えることがあります。模様の無い面を映してください。</li>
+          </ol>
+          <p>明暗差は実際より小さめに出ます。専用の測定器の代わりにはなりません。</p>
+        </details>
+      </div>
+    </main>
+
+    <div class="sheet" id="settings" hidden>
+      <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="sheet-head">
+          <span id="settingsTitle">設定</span
+          ><button class="sheet-close" id="settingsClose" aria-label="設定を閉じる">×</button>
+        </div>
+        <div class="setting">
+          <h3 class="setting-title">シャッター速度</h3>
+          <div id="exposureBox" hidden>
+            <input
+              id="exposureRange"
+              type="range"
+              min="0"
+              max="1000"
+              step="1"
+              value="500"
+              aria-label="シャッター速度"
+            />
+            <p class="setting-value" id="exposureText">—</p>
+            <p class="setting-note">速いほど縞がはっきりします(画面は暗くなります)。</p>
+          </div>
+          <p class="setting-note" id="exposureNote">
+            カメラをオンにすると、変えられる端末ではここで変えられます。
+          </p>
+        </div>
+        <div class="setting">
+          <h3 class="setting-title">周波数の校正</h3>
+          <p class="setting-note">
+            電源由来でチラつく照明(古い蛍光灯など)を映して「チラつきあり」と出ている時に、お住まいの地域のボタンを押します。
+          </p>
+          <div class="chips">
+            <button class="chip" id="calibrateEastBtn" type="button">東日本(100Hz)で校正</button>
+            <button class="chip" id="calibrateWestBtn" type="button">西日本(120Hz)で校正</button>
+          </div>
+          <div class="readout-row">
+            <label for="readoutInput">読み取り時間(ms)</label>
+            <input
+              id="readoutInput"
+              type="number"
+              min="1"
+              max="200"
+              step="0.1"
+              inputmode="decimal"
+            />
+            <button class="chip" id="readoutResetBtn" type="button">初期値に戻す</button>
+          </div>
+          <p class="setting-note" id="calibrateText"></p>
+        </div>
+      </div>
+    </div>
+    <script src="../../common/log.js"></script>
+    <script src="../../common/env.js"></script>
+    <script src="../../common/site.js"></script>
+    <script src="../../common/tool-kit.js"></script>
+    <script>
+      (window.ToolKit && window.ToolKit.media) ||
+        document.body.insertAdjacentHTML(
+          'afterbegin',
+          '<p style="margin:16px;padding:12px 14px;border-radius:12px;background:#fdecec;color:#c93a3a;font:14px/1.6 sans-serif">共通ファイル(common/)を読み込めませんでした。https で配信したページ(または http://127.0.0.1 のローカルサーバー)で開いてください。</p>',
+        );
+    </script>
+    <script src="./flicker-checker-core.js"></script>
+    <script src="./flicker-checker.js"></script>
+  </body>
+</html>

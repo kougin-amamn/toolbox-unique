@@ -1,8 +1,0 @@
-[
-  {
-    "id": "flicker-checker",
-    "name": "チラつきチェッカー",
-    "description": "蛍光灯・LEDの明滅（フリッカー）をカメラの縞模様で調べます",
-    "path": "flicker-checker/"
-  }
-]

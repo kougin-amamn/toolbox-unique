@@ -1,0 +1,112 @@
+{
+  "_": {
+    "language": "ja",
+    "name": "日本語",
+    "note": "toolbox-unique の画面の文。キーはどの言語でも同じ。設計: docs/design/i18n.md"
+  },
+  "site": {
+    "menu": "メニュー",
+    "showMenu": "メニュー(ヘッダ)を出す",
+    "environment": "環境情報",
+    "colorTheme": "カラーテーマ",
+    "theme": "テーマ",
+    "themeLabel": "テーマ: {名前}",
+    "light": "ライト",
+    "dark": "ダーク",
+    "debug": "デバッグ",
+    "back": "戻る",
+    "backToLauncher": "ランチャーへ戻る",
+    "settings": "設定",
+    "close": "閉じる",
+    "siteName": "ツールボックス・ユニーク",
+    "tagline": "ちょっと変わった道具を集めた、ブラウザだけで使えるツール集です。インストールは不要です。",
+    "language": "言語",
+    "languageTip": "表示の言語: {名前}(押すと{次})",
+    "themeTip": "テーマ: {名前}(押すと{次})",
+    "backTo": "{名前}へ戻る"
+  },
+  "list": {
+    "title": "ツール一覧",
+    "loading": "ツールの一覧を読み込んでいます…",
+    "view": "表示",
+    "viewSwitch": "表示の切り替え",
+    "viewList": "一覧",
+    "sort": "並び順",
+    "sortCategory": "分類",
+    "sortRecent": "最近",
+    "sortFrequent": "よく使う",
+    "sortName": "名前",
+    "count": "{件数}件",
+    "times": "{回数}回",
+    "justNow": "たった今",
+    "minutesAgo": "{数}分前",
+    "hoursAgo": "{数}時間前",
+    "daysAgo": "{数}日前",
+    "monthDay": "{月}月{日}日",
+    "metaTitle": "toolbox-unique | ちょっと変わった無料Webツール集",
+    "metaDescription": "照明のチラつきを調べるなど、ふだんは見えないことを確かめたり、試して遊んだりできる、ちょっと変わった小さなツールを集めたサイトです。インストール不要・無料で、ブラウザだけで使えます。",
+    "loadFailed": "ツールの一覧を読み込めませんでした。https で配信したページ(または http://127.0.0.1 のローカルサーバー)で開いてください。"
+  },
+  "categories": {
+    "invisible": "見えないものを調べる",
+    "experiment": "実験・遊び",
+    "odd": "ちょっと変わった道具"
+  },
+  "tags": {
+    "needs-https": "要 https",
+    "needs-camera": "要 カメラ",
+    "needs-sensor": "要 センサー",
+    "needs-microphone": "要 マイク",
+    "needs-location": "要 位置情報",
+    "needs-internet": "要 外部通信"
+  },
+  "tools": {
+    "flicker-checker": {
+      "title": "チラつきチェッカー",
+      "desc": "蛍光灯やLEDのチラつきをカメラの縞模様で調べる"
+    }
+  },
+  "launchers": {
+    "launcher-desktop": {
+      "chip": "デスクトップ",
+      "title": "デスクトップ風ランチャー",
+      "desc": "パソコンのデスクトップのようにアイコンを並べるアプリランチャー"
+    }
+  },
+  "environment": {
+    "browser": "ブラウザ",
+    "device": "端末",
+    "language": "言語",
+    "timeZone": "タイムゾーン",
+    "network": "通信",
+    "online": "オンライン",
+    "offline": "オフライン",
+    "screen": "画面(縦×横)",
+    "viewport": "表示領域(縦×横)",
+    "pixelRatio": "画面の倍率",
+    "orientation": "向き",
+    "portrait": "縦向き",
+    "landscape": "横向き",
+    "vibration": "振動",
+    "storage": "保存領域",
+    "available": "使える",
+    "unavailable": "使えない",
+    "yes": "あり",
+    "no": "なし",
+    "unknown": "不明"
+  },
+  "device": {
+    "needHttps": "{名前}の利用には https 接続が必要です",
+    "notSupported": "このブラウザは{名前}に対応していません。",
+    "notAllowed": "{名前}へのアクセスが許可されませんでした。",
+    "notFound": "使える{名前}が見つかりませんでした。",
+    "inUse": "{名前}を開けませんでした(ほかのアプリが使用中の可能性があります)。",
+    "cannotOpen": "{名前}を開けませんでした。",
+    "torchNotSupported": "この端末・カメラはライトの制御に対応していません。",
+    "camera": "カメラ",
+    "microphone": "マイク",
+    "sensor": "センサー",
+    "motionSensor": "モーションセンサー",
+    "orientationSensor": "傾き・方位センサー"
+  }
+}

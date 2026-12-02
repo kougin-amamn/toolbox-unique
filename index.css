@@ -1,0 +1,194 @@
+/* 一覧ページ。配色は common/site.css のトークン(カラーテーマで変わる)だけを使う */
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--surface);
+  color: var(--on-surface);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Hiragino Sans',
+    'Yu Gothic UI',
+    sans-serif;
+  line-height: 1.6;
+}
+.content {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 16px max(16px, env(safe-area-inset-right, 0px))
+    calc(env(safe-area-inset-bottom, 0px) + 32px) max(16px, env(safe-area-inset-left, 0px));
+}
+/* ヘッダと、表示・並び順の行は、下へ動かしても上に残す(説明の文だけ流れる) */
+.site-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.lead {
+  margin: 4px 0 8px;
+  color: var(--on-surface-variant);
+  font-size: var(--type-body-medium);
+}
+/* 一覧とランチャーの切り替え(左)と並び(右)を1行に置く。上の行を増やさないため。
+   ヘッダのすぐ下に残す(ヘッダの高さは index.js が --site-bar-height に入れる) */
+.list-bar {
+  position: sticky;
+  top: var(--site-bar-height, 52px);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 4px;
+  padding: 8px 0;
+  background: var(--surface);
+}
+/* 表示(左)と並び順(右)の選ぶ欄。小さな画面でも1行に収める */
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--on-surface-variant);
+  font-size: var(--type-body-medium);
+}
+.choice span {
+  flex: none;
+}
+/* 文字は 16px(iPhone で選ぶ時に画面が拡大されないため) */
+.choice select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--shape-medium);
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font: inherit;
+  font-size: var(--type-body-large);
+}
+.choice select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.status {
+  margin: 0 0 8px;
+  color: var(--on-surface-variant);
+  font-size: var(--type-body-medium);
+}
+.status.error {
+  color: var(--error);
+}
+
+/* 分類ごとのまとまり */
+.cat {
+  margin-top: 24px;
+}
+.cat-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--secondary-container);
+  font-size: var(--type-body-large);
+}
+.cat-count {
+  color: var(--on-surface-variant);
+  font-size: var(--type-body-medium);
+  font-weight: 400;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ツールのカード */
+.card {
+  display: flex;
+  gap: 12px;
+  height: 100%;
+  padding: 12px;
+  border-radius: var(--shape-large);
+  background: var(--surface-container);
+  color: inherit;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition:
+    border-color var(--motion-effects-fast),
+    box-shadow var(--motion-effects-fast);
+}
+.card:hover {
+  border-color: var(--outline-variant);
+}
+.card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.icon,
+.mark {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--shape-medium);
+}
+.mark {
+  display: grid;
+  place-items: center;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-size: var(--type-title-large);
+  font-weight: 700;
+}
+.body {
+  min-width: 0;
+}
+.title {
+  margin: 0;
+  font-size: var(--type-title-medium);
+  line-height: 24px;
+  font-weight: 500;
+}
+.desc {
+  margin: 2px 0 0;
+  color: var(--on-surface-variant);
+  font-size: var(--type-body-medium);
+  /* 説明が長くてもカードの高さがそろうよう2行で切る */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.tag {
+  padding: 1px 8px;
+  border-radius: var(--shape-small);
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: var(--type-label-small);
+}
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}
+
+/* 並べ替えた時の、最後に開いた日時・回数(カードの右上) */
+.use {
+  flex: none;
+  align-self: flex-start;
+  margin-left: auto;
+  color: var(--on-surface-variant);
+  font-size: var(--type-body-small);
+  white-space: nowrap;
+}
