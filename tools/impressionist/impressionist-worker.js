@@ -1,0 +1,210 @@
+/* 印象派アトリエの Worker の入口。画面の外で、前処理・平滑化・局所トーン・色彩補正・方向場・重要度を計算し、
+   「仕組みを見る」の表示用の画像と、時間を返す。止める時は画面の側が terminate する */
+importScripts('./impressionist-color.js', './impressionist-analysis.js');
+
+var C = self.ImpressionistColor,
+  A = self.ImpressionistAnalysis;
+
+self.onmessage = function (event) {
+  if (event.data.type !== 'start') return;
+  try {
+    analyze(event.data);
+  } catch (e) {
+    self.postMessage({ type: 'error', reason: 'analysis', message: String((e && e.message) || e) });
+  }
+};
+
+function analyze(message) {
+  var w = message.width,
+    h = message.height,
+    rgba = message.pixels,
+    s = message.settings,
+    n = w * h,
+    long = Math.max(w, h),
+    timings = [],
+    mark = performance.now();
+  function step(name) {
+    var now = performance.now();
+    timings.push({ step: name, ms: Math.round(now - mark) });
+    mark = now;
+    self.postMessage({ type: 'progress', step: name });
+  }
+
+  /* 前処理: 線形RGB。透明な所は白の上に置いた色として扱う */
+  var r = new Float32Array(n),
+    g = new Float32Array(n),
+    b = new Float32Array(n),
+    y = new Float32Array(n);
+  for (var i = 0; i < n; i++) {
+    var alpha = rgba[i * 4 + 3] / 255;
+    r[i] = C.LINEAR_TABLE[rgba[i * 4]] * alpha + (1 - alpha);
+    g[i] = C.LINEAR_TABLE[rgba[i * 4 + 1]] * alpha + (1 - alpha);
+    b[i] = C.LINEAR_TABLE[rgba[i * 4 + 2]] * alpha + (1 - alpha);
+    y[i] = C.luminanceOf(r[i], g[i], b[i]);
+  }
+  step('prepare');
+
+  /* 細部の省略: 輝度を案内にしたガイドフィルターで、縁を保ってならす */
+  var radius = Math.max(1, Math.round(s.smoothRadius * long));
+  var sr = A.guidedFilter(y, r, w, h, radius, s.smoothEpsilon),
+    sg = A.guidedFilter(y, g, w, h, radius, s.smoothEpsilon),
+    sb = A.guidedFilter(y, b, w, h, radius, s.smoothEpsilon),
+    sy = new Float32Array(n),
+    lightness = new Float32Array(n),
+    labA = new Float32Array(n),
+    labB = new Float32Array(n);
+  for (var k = 0; k < n; k++) {
+    sr[k] = clamp01(sr[k]);
+    sg[k] = clamp01(sg[k]);
+    sb[k] = clamp01(sb[k]);
+    sy[k] = C.luminanceOf(sr[k], sg[k], sb[k]);
+    var lab = C.oklabOf(sr[k], sg[k], sb[k]);
+    lightness[k] = lab[0];
+    labA[k] = lab[1];
+    labB[k] = lab[2];
+  }
+  step('smooth');
+
+  /* 局所トーン: 輝度で計算し、OKLab の L に cbrt(Y'/Y) を掛けて反映する(L はおよそ輝度の立方根なので) */
+  var localMean = A.blur(sy, w, h, s.toneSigma * long),
+    toneR = new Float32Array(n),
+    toneG = new Float32Array(n),
+    toneB = new Float32Array(n),
+    colorR = new Float32Array(n),
+    colorG = new Float32Array(n),
+    colorB = new Float32Array(n);
+  for (var t = 0; t < n; t++) {
+    var toned = C.toneOf(sy[t], localMean[t], s.toneContrast, s.toneLift),
+      L = Math.min(1, lightness[t] * Math.cbrt(toned / Math.max(sy[t], 1e-6)));
+    var toneRgb = C.linearOfOklab(L, labA[t], labB[t]);
+    toneR[t] = clamp01(toneRgb[0]);
+    toneG[t] = clamp01(toneRgb[1]);
+    toneB[t] = clamp01(toneRgb[2]);
+    /* 色彩: OKLCH の彩度を倍にし、色域の外は L と色相を保って縮める */
+    var chroma = Math.hypot(labA[t], labB[t]) * s.chroma,
+      corrected = C.clampChroma([L, chroma, Math.atan2(labB[t], labA[t])]);
+    colorR[t] = corrected[0];
+    colorG[t] = corrected[1];
+    colorB[t] = corrected[2];
+  }
+  step('tone');
+
+  /* 方向場: ならした L の勾配から構造テンソル */
+  var gradient = A.gradientOf(lightness, w, h),
+    magnitude = new Float32Array(n);
+  for (var m = 0; m < n; m++) magnitude[m] = Math.hypot(gradient.gx[m], gradient.gy[m]);
+  var field = A.structureOf(gradient.gx, gradient.gy, w, h, Math.max(1, s.structureSigma * long));
+  step('structure');
+
+  /* 重要度: 勾配・局所分散・局所色差(ぼかした OKLab との距離) */
+  var sigma = Math.max(1, s.colorDistanceSigma * long),
+    blurL = A.blur(lightness, w, h, sigma),
+    blurA = A.blur(labA, w, h, sigma),
+    blurB = A.blur(labB, w, h, sigma),
+    distance = new Float32Array(n);
+  for (var d = 0; d < n; d++)
+    distance[d] = Math.hypot(lightness[d] - blurL[d], labA[d] - blurA[d], labB[d] - blurB[d]);
+  var importance = A.importanceOf(
+    magnitude,
+    lightness,
+    distance,
+    w,
+    h,
+    Math.max(1, Math.round(s.importanceRadius * long)),
+  );
+  step('importance');
+
+  var gradientTop = A.percentileOf(magnitude, 0.99);
+  var maps = {
+    luminance: grayImage(y, true),
+    smoothed: colorImage(sr, sg, sb),
+    tone: colorImage(toneR, toneG, toneB),
+    color: colorImage(colorR, colorG, colorB),
+    gradient: grayImage(A.normalizedOf(magnitude, gradientTop), false),
+    importance: heatImage(importance),
+    direction: directionGrid(field, w, h, Math.max(4, Math.round(long / s.directionGrid))),
+  };
+  step('maps');
+  var transfer = Object.keys(maps)
+    .filter(function (key) {
+      return key !== 'direction';
+    })
+    .map(function (key) {
+      return maps[key].buffer;
+    })
+    .concat([maps.direction.angle.buffer, maps.direction.confidence.buffer]);
+  self.postMessage(
+    {
+      type: 'analysis',
+      width: w,
+      height: h,
+      maps: maps,
+      ranges: { gradientTop: gradientTop, radius: radius },
+      timings: timings,
+    },
+    transfer,
+  );
+}
+
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+/* 表示用: 線形の値を sRGB の 8 ビットに */
+function colorImage(r, g, b) {
+  var out = new Uint8ClampedArray(r.length * 4);
+  for (var i = 0; i < r.length; i++) {
+    out[i * 4] = C.srgbOf(r[i]) * 255 + 0.5;
+    out[i * 4 + 1] = C.srgbOf(g[i]) * 255 + 0.5;
+    out[i * 4 + 2] = C.srgbOf(b[i]) * 255 + 0.5;
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+function grayImage(plane, isLinear) {
+  var out = new Uint8ClampedArray(plane.length * 4);
+  for (var i = 0; i < plane.length; i++) {
+    var v = (isLinear ? C.srgbOf(plane[i]) : plane[i]) * 255 + 0.5;
+    out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = v;
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+/* 0〜1 を、暗い紫 → 青緑 → 黄の色の並び(viridis の5点を線でつないだ物)で表す */
+var HEAT = [
+  [68, 1, 84],
+  [59, 82, 139],
+  [33, 145, 140],
+  [94, 201, 98],
+  [253, 231, 37],
+];
+function heatImage(plane) {
+  var out = new Uint8ClampedArray(plane.length * 4);
+  for (var i = 0; i < plane.length; i++) {
+    var v = clamp01(plane[i]) * (HEAT.length - 1),
+      k = Math.min(HEAT.length - 2, Math.floor(v)),
+      f = v - k;
+    for (var c = 0; c < 3; c++) out[i * 4 + c] = HEAT[k][c] + (HEAT[k + 1][c] - HEAT[k][c]) * f;
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+/* 方向場は、格子の中心ごとの向きと確信度だけを送る(画面の側で線を描く) */
+function directionGrid(field, w, h, spacing) {
+  var columns = Math.floor(w / spacing),
+    rows = Math.floor(h / spacing),
+    angle = new Float32Array(columns * rows),
+    confidence = new Float32Array(columns * rows);
+  for (var row = 0; row < rows; row++)
+    for (var column = 0; column < columns; column++) {
+      var x = Math.floor((column + 0.5) * spacing),
+        y = Math.floor((row + 0.5) * spacing),
+        i = y * w + x;
+      angle[row * columns + column] = field.angle[i];
+      confidence[row * columns + column] = field.confidence[i];
+    }
+  return { spacing: spacing, columns: columns, rows: rows, angle: angle, confidence: confidence };
+}

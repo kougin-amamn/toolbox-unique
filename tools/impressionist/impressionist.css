@@ -1,0 +1,150 @@
+/* 印象派アトリエの画面 */
+.content {
+  flex-direction: column;
+  padding: 16px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
+  overflow-y: auto;
+}
+.app {
+  max-width: 960px;
+  align-items: stretch;
+  gap: 12px;
+}
+.screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.screen[hidden] {
+  display: none;
+}
+.screen-title {
+  align-self: stretch;
+  margin: 8px 0 0;
+  font-size: var(--type-title-large);
+  font-weight: 600;
+  color: var(--on-surface);
+}
+.lead {
+  margin: 0;
+  font-size: var(--type-body-large);
+  line-height: 1.7;
+  color: var(--on-surface);
+}
+.sub,
+.note,
+.timings {
+  margin: 0;
+  font-size: var(--type-body-small);
+  color: var(--on-surface-variant);
+  text-align: center;
+  line-height: 1.5;
+}
+.status {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: var(--type-body-medium);
+  text-align: center;
+}
+.unsupported {
+  align-self: stretch;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--shape-medium);
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font-size: var(--type-body-medium);
+}
+
+/* ファイルの選択は、見えない input を包んだ label をボタンの形にする */
+.file-button {
+  position: relative;
+  cursor: pointer;
+}
+.file-button input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.file-button:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.chip {
+  border: none;
+  cursor: pointer;
+  min-height: 36px;
+  padding: 8px 14px;
+  border-radius: var(--shape-full);
+  white-space: nowrap;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: var(--type-label-large);
+  font-weight: 500;
+  -webkit-tap-highlight-color: transparent;
+}
+.chip[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.chip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* 絵そのものの色はテーマに合わせない(下地は暗い灰) */
+.stage {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  border-radius: var(--shape-large);
+  background: #202124;
+  overflow: hidden;
+}
+.stage canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 62vh;
+  width: auto;
+  height: auto;
+}
+.panel-title {
+  align-self: stretch;
+  margin: 4px 0 0;
+  font-size: var(--type-title-small);
+  font-weight: 500;
+  color: var(--on-surface-variant);
+}
+.legend {
+  align-self: stretch;
+  margin: 0;
+  font-size: var(--type-body-medium);
+  line-height: 1.6;
+  color: var(--on-surface);
+}
+.legend-bar {
+  align-self: stretch;
+  height: 10px;
+  border-radius: var(--shape-full);
+  background: linear-gradient(90deg, #440154, #3b528b, #21918c, #5ec962, #fde725);
+}
+.legend-bar.gray {
+  background: linear-gradient(90deg, #000, #fff);
+}
+.actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}

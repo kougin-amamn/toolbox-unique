@@ -1,15 +1,15 @@
 ---
 type: Design
-title: 印象派アトリエ(仮)
+title: 印象派アトリエ
 description: 写真から光・色・形の流れを読み取り、筆触を重ねて印象派風の絵として描き直すツール
 tags: [ツール, 画像, WebGL]
 status: draft
 resource: tools/impressionist/
 ---
 
-# 印象派アトリエ(仮) 設計書
+# 印象派アトリエ 設計書
 
-状態: 確認中(全章の下書き。利用者の確認待ち)。作成 2026-12-03。利用者の「Impressionist Renderer コンセプト・詳細技術設計書 0.1(2026-12-02)」を元に、見直し(2026-12-02 の会話)を入れ、サイトの決まりに合わせて書き直した。
+状態: 段 1 まで実装(読み込み・解析・仕組みを見る)。作成 2026-12-03、更新 2026-12-03。利用者の「Impressionist Renderer コンセプト・詳細技術設計書 0.1(2026-12-02)」を元に、見直し(2026-12-02 の会話)を入れ、サイトの決まりに合わせて書き直した。
 
 ## 1. 概要
 
@@ -188,7 +188,7 @@ graph LR
 | analysis | `blur(plane, w, h, sigma)`、`guidedFilter(guide, input, radius, eps)`、`pyramidOf(image, levels)`、`gradientOf(plane)`(Scharr)、`structureOf(gx, gy, sigma)` → `{ angle, confidence }`(角度は 0.5·atan2(2Jxy, Jxx−Jyy)+π/2、確信度 q=(λ1−λ2)/(λ1+λ2+ε)、角度の補間は cos2θ・sin2θ で行う)、`importanceOf(...)`(S = 0.45·勾配 + 0.30·局所分散 + 0.25·局所色差。仮の重み) |
 | palette | `paletteOf(targetLab, options)` → 2〜4 色と面積比 w(色相差は ±10〜35°、補色は少量の差し色。線形RGBで ‖Σwᵢcᵢ−t‖² を最小にする) |
 | planner | `planLayer(state, layer, settings, seed)` → 筆の配列。`traceCurve(field, start, options)`(RK2、前の向きと内積が負なら反転、強い境界・急な曲がり・色差・最大長で止める) |
-| worker のメッセージ | 受ける: `{ type: 'start', pixels, width, height, settings }` / `{ type: 'cancel' }`。返す: `{ type: 'analysis', maps }` / `{ type: 'layer', index, strokes }`(`Float32Array`)/ `{ type: 'done', timings }` / `{ type: 'error', reason }` |
+| worker のメッセージ | 受ける: `{ type: 'start', pixels, width, height, settings }`(取り消しは画面の側が `terminate` する)。返す: `{ type: 'analysis', maps }` / `{ type: 'layer', index, strokes }`(`Float32Array`)/ `{ type: 'done', timings }` / `{ type: 'error', reason }` |
 | renderer | `create(canvas)`、`drawStrokes(strokes, upTo)`、`setTexture(settings)`、`renderAt(longSide)` → Blob、`showMap(name, map)`、`dispose()` |
 
 ### 3.3 データ設計
@@ -259,5 +259,22 @@ graph LR
 
 ## 5. 決めてほしいこと
 
-- ツールの名前。案: 「印象派アトリエ」(おすすめ。描いていく過程を見る場所、という感じが出る)/「印象派レンダラー」/「筆触で描き直す」。slug は `impressionist` のまま使えます。
-- 試験用の写真を用意してもらえるか(利用許諾のある物。風景・街並み・人物など数枚)。無くても、段 1〜3 は合成画像で作って確かめられます。
+- ツールの名前: 決定(2026-12-03)。「印象派アトリエ」。
+- 試験用の写真: 決定(2026-12-03)。用意しない。合成画像(空と光・縞と円・色の帯)で作って確かめる。
+
+## 6. 実装の記録
+
+### 段 1(2026-12-03)
+
+- 作った物: `impressionist-color.js`(sRGB・線形・OKLab・OKLCH・色域・トーン)、`impressionist-analysis.js`(箱の平均3回のガウスぼかし・ガイドフィルター・Scharr・構造テンソル・重要度・半分の大きさ)、`impressionist-worker.js`(前処理 → 平滑化 → 局所トーンと色彩補正 → 方向場 → 重要度 → 表示用の画像)、画面(写真の選択・試験用の合成画像3つ・「仕組みを見る」の8つの表示・取り消し・WebGL2 が無い時の案内)、`impressionist-presets.json`(5つのプリセットと変換表。段 1 はモネ風の値で解析する)。
+- 設計と違った事:
+  - 段 1 の「仕組みを見る」は、WebGL ではなく 2D の canvas に描く。表示用の画像は Worker で作り、方向場の線だけを画面の側で描く(描画の部品は段 2 で作る)。
+  - 取り消しは、Worker にメッセージを送らず `terminate` する(計算の途中でも確実に止まるため)。3.2 を直した。
+  - 局所トーンは、輝度で計算した Y' を OKLab の L に `L·cbrt(Y'/Y)` として反映する(L はおよそ輝度の立方根のため)。
+  - 段 3 で描けるようになるまで、一覧(`index-data.json`)には載せない。URL を知っていれば開ける。
+- 確かめた事:
+  - `node tests/core.js impressionist`: T-01(色の往復・色域に収める時に L と色相を保つ)、T-02(斜めの縞4通りと同心円で、確信度の高い所の向きの誤差の中央値が 15° 以下)。
+  - `node tests/scenarios/impressionist.js`: 合成画像の解析・8つの表示の切り替え・取り消し・壊れた画像の案内・WebGL2 が無い時の案内・外への通信が無い(日本語と英語)。
+  - 実際の解析結果を3つの合成画像で撮って目で確かめた(方向場は同心円の接線と斜めの縞に沿い、平らな所は薄い)。
+  - 試験の環境(ソフトウェアで描く Chromium)での解析の時間は 1024×768 で合計 約 1.2〜1.7 秒(平滑化 約 0.4 秒が最大)。実機は要確認。
+- 残った事: 段 2(筆の多層描画とアニメーション)。平らな所の向き(確信度が低い所)を、連続したノイズの場で決める処理は段 2 で筆を置く時に作る。

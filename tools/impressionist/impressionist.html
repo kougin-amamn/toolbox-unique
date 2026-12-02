@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>印象派アトリエ | 写真を筆触で描き直す</title>
+    <meta
+      name="description"
+      content="写真から光・色・形の流れを読み取り、大きな筆から小さな筆へ、筆触を重ねて印象派風の絵に描き直します。描いていく過程と、筆の向きを決めた解析の様子も見られます。画像は端末の外に送りません。"
+    />
+    <meta property="og:title" content="印象派アトリエ | 写真を筆触で描き直す" />
+    <meta
+      property="og:description"
+      content="写真から光・色・形の流れを読み取り、大きな筆から小さな筆へ、筆触を重ねて印象派風の絵に描き直します。描いていく過程と、筆の向きを決めた解析の様子も見られます。画像は端末の外に送りません。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:image" content="../../og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./app-icon-impressionist.svg" />
+    <link rel="stylesheet" href="../../common/site.css" />
+    <link rel="stylesheet" href="../../common/tool.css" />
+    <link rel="stylesheet" href="./impressionist.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "印象派アトリエ",
+        "alternateName": ["Impressionist Atelier", "印象派風フィルター", "絵画風変換"],
+        "description": "写真から光・色・形の流れを読み取り、大きな筆から小さな筆へ、筆触を重ねて印象派風の絵に描き直します。描いていく過程と、筆の向きを決めた解析の様子も見られます。画像は端末の外に送りません。",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any (Webブラウザ)",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "JPY"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-bar">
+      <img src="./app-icon-impressionist.svg" alt="" />
+      <h1 style="margin: 0; font: inherit; flex: 1">印象派アトリエ</h1>
+    </header>
+    <main class="content">
+      <div class="app">
+        <section class="screen" id="startScreen">
+          <h2 class="screen-title">写真を、筆触で描き直します</h2>
+          <p class="lead">
+            写真から光・色・形の流れを読み取り、大きな筆から小さな筆へ描き重ねて、印象派風の絵にします。
+          </p>
+          <p class="unsupported" id="unsupportedText" hidden>
+            このブラウザでは WebGL2
+            が使えないため、このツールは使えません。新しいブラウザで開いてください。
+          </p>
+          <label class="pill primary file-button" id="fileLabel">
+            写真を選ぶ
+            <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp" />
+          </label>
+          <p class="sub">または、試験用の画像で試す</p>
+          <div class="chips">
+            <button class="chip" type="button" data-sample="sky">空と光</button>
+            <button class="chip" type="button" data-sample="rings">縞と円</button>
+            <button class="chip" type="button" data-sample="bands">色の帯</button>
+          </div>
+          <p class="status" id="startStatus" role="status"></p>
+          <p class="note">画像は端末の外に送りません。</p>
+        </section>
+
+        <section class="screen" id="workScreen" hidden>
+          <div class="stage">
+            <canvas id="preview" aria-label="プレビュー"></canvas>
+          </div>
+          <p class="status" id="statusText" role="status"></p>
+          <h2 class="panel-title">仕組みを見る</h2>
+          <div class="chips" id="mapChips">
+            <button class="chip" type="button" data-map="original">元の写真</button>
+            <button class="chip" type="button" data-map="luminance">輝度</button>
+            <button class="chip" type="button" data-map="smoothed">平滑化</button>
+            <button class="chip" type="button" data-map="tone">局所トーン</button>
+            <button class="chip" type="button" data-map="color">色彩補正</button>
+            <button class="chip" type="button" data-map="gradient">勾配</button>
+            <button class="chip" type="button" data-map="direction">方向場</button>
+            <button class="chip" type="button" data-map="importance">重要度</button>
+          </div>
+          <p class="legend" id="legendText"></p>
+          <div class="legend-bar" id="legendBar" hidden></div>
+          <p class="timings" id="timingText"></p>
+          <div class="actions">
+            <button class="pill" id="cancelBtn" type="button">取り消す</button>
+            <button class="pill" id="otherBtn" type="button" hidden>別の写真</button>
+          </div>
+          <p class="note">今は解析と「仕組みを見る」までです。筆で描く機能は次の段階で作ります。</p>
+        </section>
+      </div>
+    </main>
+    <script src="../../common/log.js"></script>
+    <script src="../../common/env.js"></script>
+    <script src="../../common/site.js"></script>
+    <script src="../../common/tool-kit.js"></script>
+    <script>
+      (window.ToolKit && window.ToolKit.media) ||
+        document.body.insertAdjacentHTML(
+          'afterbegin',
+          '<p style="margin:16px;padding:12px 14px;border-radius:12px;background:#fdecec;color:#c93a3a;font:14px/1.6 sans-serif">共通ファイル(common/)を読み込めませんでした。https で配信したページ(または http://127.0.0.1 のローカルサーバー)で開いてください。</p>',
+        );
+    </script>
+    <script src="./impressionist.js"></script>
+  </body>
+</html>

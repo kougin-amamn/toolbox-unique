@@ -68,6 +68,10 @@
     "handwriting-diagnosis": {
       "title": "筆跡診断",
       "desc": "書き方の癖を測って、筆跡鑑定の項目と診断を出す"
+    },
+    "impressionist": {
+      "title": "印象派アトリエ",
+      "desc": "写真を、筆触を重ねて印象派風の絵に描き直す"
     }
   },
   "launchers": {
