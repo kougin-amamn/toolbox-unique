@@ -1,9 +1,0 @@
-# GitHub Pages の設定。開発用のフォルダを公開サイトから外す(docs/site.md)
-exclude:
-  - docs
-  - tests
-  - scripts
-  - README.md
-  - .editorconfig
-  - .prettierignore
-  - .prettierrc.json

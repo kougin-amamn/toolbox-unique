@@ -1,6 +1,6 @@
 # 試験
 
-公開しないフォルダです(`_config.yml` で除外)。必要な物(Node・Python・Playwright と Chromium)は開発環境に入っている物を使います。CDN のライブラリは読み込まず、止めるか `stubs/` の偽物に差し替えます。
+公開しないフォルダです(`.assetsignore` で除外)。必要な物(Node・Python・Playwright と Chromium)は開発環境に入っている物を使います。CDN のライブラリは読み込まず、止めるか `stubs/` の偽物に差し替えます。
 
 | コマンド | 確かめること | かかる時間の目安 |
 | --- | --- | --- |

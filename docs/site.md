@@ -16,7 +16,7 @@ resource: "index-data.json"
 ├── index.html / index.css / index.js   一覧ページ(icons/app-icon-home.svg)
 ├── index-data.json       ツールの一覧(これだけが一覧の元)
 ├── og-image.png          共通の OGP 画像(1200×630)
-├── _config.yml           GitHub Pages の設定(公開しない物の一覧)
+├── wrangler.jsonc / .assetsignore   Cloudflare の公開設定(公開しない)
 ├── common/               共通部品(ここにだけ置き、ツールにコピーしない)
 │   ├── log.js            全ページ・最初に読む: ログ・log.step・押下の自動ログ
 │   ├── env.js            全ページ: 端末・ブラウザ・接続の判定(window.Env)
@@ -77,6 +77,7 @@ resource: "index-data.json"
 
 ## 公開
 
-- リポジトリ `kougin-amamn/toolbox-unique` の `main` を GitHub Pages で公開する(`https://kougin-amamn.github.io/toolbox-unique/`)。Pages の設定は利用者がする(Settings → Pages → main の / (root))。
-- 公開しない物は `_config.yml` の `exclude` に書く(`docs`・`tests`・`scripts` など)。
-- サイトは `/toolbox-unique/` の下に置かれるので、どのページも相対パスで参照する(`/` から始まるパスを使わない)。
+- リポジトリ `kougin-amamn/toolbox-unique` の `main` に push すると、Cloudflare(Workers の静的配信、`wrangler.jsonc`)が公開する。Cloudflare 側は利用者が設定した(Workers & Pages → GitHub → `toolbox-unique`、`npx wrangler deploy`)。smartools と同じ(2026-12-02)。
+- 公開しない物は `.assetsignore` に書く(`docs`・`tests`・`scripts` など)。
+- `wrangler.jsonc` を消さない。無いと wrangler が自動設定でサイトの種類を推測し、組み立てに失敗することがある(Jekyll と誤った。2026-12-02)。
+- どのページも相対パスで参照する(`/` から始まるパスを使わない)。

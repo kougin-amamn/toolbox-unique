@@ -16,5 +16,5 @@ description: "サイト全体に関わる決定を日付順に。今の決まり
 - コンセプトだけを「変わり種のツール」に変えた([service-concept.md](./service-concept.md))。定番の道具は smartools に置く。
 - 3D ランチャー(本棚・美術館)は引き継がない。ランチャーは一覧とデスクトップ風だけ。
 - 分類を変わり種に合わせて `invisible`(見えないものを調べる)・`experiment`(実験・遊び)・`odd`(ちょっと変わった道具)にした(AI が決めた。変えてよい)。
-- 公開は GitHub Pages(`main` の根)。公開しない物は `_config.yml` の `exclude` に書く([site.md](./site.md))。
+- 公開は smartools と同じ Cloudflare Workers の静的配信(`wrangler.jsonc`・`.assetsignore`)。初めは GitHub Pages 向けに `_config.yml` を置いたが、Cloudflare の自動設定が Jekyll のサイトと誤って組み立てに失敗したので、`wrangler.jsonc` を置いて `_config.yml` を消した([site.md](./site.md))。
 - 最初のツールとして、チラつきチェッカーを型に合わせて作り直した([design/flicker-checker.md](./design/flicker-checker.md))。
