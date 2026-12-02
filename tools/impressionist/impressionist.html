@@ -42,6 +42,21 @@
     <header class="site-bar">
       <img src="./app-icon-impressionist.svg" alt="" />
       <h1 style="margin: 0; font: inherit; flex: 1">印象派アトリエ</h1>
+      <button class="dbg-btn" id="setBtn" aria-label="設定" title="設定">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="3" />
+          <path
+            d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+          />
+        </svg>
+      </button>
     </header>
     <main class="content">
       <div class="app">
@@ -70,44 +85,254 @@
 
         <section class="screen" id="workScreen" hidden>
           <div class="stage">
-            <canvas id="preview" aria-label="プレビュー"></canvas>
-            <canvas id="paint" aria-label="絵" hidden></canvas>
+            <div class="frame" id="frame">
+              <canvas id="paint" aria-label="絵" hidden></canvas>
+              <canvas id="preview" aria-label="プレビュー"></canvas>
+            </div>
           </div>
+          <label class="compare" id="compareRow" hidden>
+            <span>元の写真と比べる</span>
+            <input
+              id="compareRange"
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              value="0"
+              aria-label="元の写真と比べる"
+            />
+          </label>
           <p class="status" id="statusText" role="status"></p>
-          <h2 class="panel-title">仕組みを見る</h2>
-          <div class="chips" id="mapChips">
-            <button class="chip" type="button" data-map="painting">絵</button>
-            <button class="chip" type="button" data-map="original">元の写真</button>
-            <button class="chip" type="button" data-map="luminance">輝度</button>
-            <button class="chip" type="button" data-map="smoothed">平滑化</button>
-            <button class="chip" type="button" data-map="tone">局所トーン</button>
-            <button class="chip" type="button" data-map="color">色彩補正</button>
-            <button class="chip" type="button" data-map="gradient">勾配</button>
-            <button class="chip" type="button" data-map="direction">方向場</button>
-            <button class="chip" type="button" data-map="importance">重要度</button>
-            <button class="chip" type="button" data-map="error">誤差</button>
-          </div>
-          <div class="chips" id="layerChips" hidden>
-            <button class="chip" type="button" data-layer="0">下塗りまで</button>
-            <button class="chip" type="button" data-layer="1">基本形状まで</button>
-            <button class="chip" type="button" data-layer="2">色彩まで</button>
-            <button class="chip" type="button" data-layer="3">細部まで</button>
-            <button class="chip" type="button" data-layer="4">光まで</button>
-          </div>
-          <p class="legend" id="legendText"></p>
-          <div class="legend-bar" id="legendBar" hidden></div>
-          <p class="timings" id="timingText"></p>
           <div class="actions">
             <button class="pill" id="skipBtn" type="button" hidden>最後まで飛ばす</button>
             <button class="pill" id="cancelBtn" type="button">取り消す</button>
             <button class="pill" id="otherBtn" type="button" hidden>別の写真</button>
           </div>
-          <p class="note">
-            今は筆で描くところまでです。プリセット・スライダー・保存は次の段階で作ります。
-          </p>
+
+          <section class="panel" id="controls">
+            <h2 class="panel-title">描き方</h2>
+            <div class="chips" id="presetChips"></div>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>光の強調</span><output id="lightValue">50</output></span
+              >
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                data-value="light"
+                aria-label="光の強調"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>彩度</span><output id="saturationValue">50</output></span
+              >
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                data-value="saturation"
+                aria-label="彩度"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>筆触分割</span><output id="divisionValue">50</output></span
+              >
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                data-value="division"
+                aria-label="筆触分割"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>方向性</span><output id="directionValue">50</output></span
+              >
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                data-value="direction"
+                aria-label="方向性"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>筆の大きさ</span><output id="brushValue">50</output></span
+              >
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                data-value="brush"
+                aria-label="筆の大きさ"
+              />
+            </label>
+            <button class="pill" id="detailBtn" type="button">詳細設定</button>
+          </section>
+
+          <section class="panel" id="savePanel">
+            <h2 class="panel-title">保存</h2>
+            <div class="save-row">
+              <label
+                >大きさ
+                <select id="saveSize">
+                  <option value="1024">長辺 1024px</option>
+                  <option value="1920" selected>長辺 1920px</option>
+                  <option value="2560">長辺 2560px</option>
+                </select>
+              </label>
+              <label
+                >形式
+                <select id="saveFormat">
+                  <option value="png">PNG</option>
+                  <option value="jpeg">JPEG</option>
+                </select>
+              </label>
+            </div>
+            <label class="slider" id="qualityRow" hidden>
+              <span class="slider-head"
+                ><span>JPEG の品質</span><output id="qualityValue">90</output></span
+              >
+              <input
+                id="saveQuality"
+                type="range"
+                min="50"
+                max="100"
+                step="1"
+                value="90"
+                aria-label="JPEG の品質"
+              />
+            </label>
+            <button class="pill primary" id="saveBtn" type="button" disabled>保存する</button>
+            <p class="note" id="saveStatus" role="status"></p>
+          </section>
+
+          <section class="panel">
+            <h2 class="panel-title">仕組みを見る</h2>
+            <div class="chips" id="mapChips">
+              <button class="chip" type="button" data-map="painting">絵</button>
+              <button class="chip" type="button" data-map="original">元の写真</button>
+              <button class="chip" type="button" data-map="luminance">輝度</button>
+              <button class="chip" type="button" data-map="smoothed">平滑化</button>
+              <button class="chip" type="button" data-map="tone">局所トーン</button>
+              <button class="chip" type="button" data-map="color">色彩補正</button>
+              <button class="chip" type="button" data-map="gradient">勾配</button>
+              <button class="chip" type="button" data-map="direction">方向場</button>
+              <button class="chip" type="button" data-map="importance">重要度</button>
+              <button class="chip" type="button" data-map="error">誤差</button>
+            </div>
+            <div class="chips" id="layerChips" hidden>
+              <button class="chip" type="button" data-layer="0">下塗りまで</button>
+              <button class="chip" type="button" data-layer="1">基本形状まで</button>
+              <button class="chip" type="button" data-layer="2">色彩まで</button>
+              <button class="chip" type="button" data-layer="3">細部まで</button>
+              <button class="chip" type="button" data-layer="4">光まで</button>
+            </div>
+            <p class="legend" id="legendText"></p>
+            <div class="legend-bar" id="legendBar" hidden></div>
+            <p class="timings" id="timingText"></p>
+          </section>
+          <p class="note">絵の具の質感・色のある影・曲線の筆は、次の段階で作ります。</p>
         </section>
       </div>
     </main>
+
+    <div class="sheet" id="settings" hidden>
+      <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="sheet-head">
+          <span id="settingsTitle">詳細設定</span
+          ><button class="sheet-close" id="settingsClose" aria-label="設定を閉じる">×</button>
+        </div>
+        <div class="setting">
+          <label class="slider">
+            <span class="slider-head"
+              ><span>細部の省略</span><output id="omissionValue">50</output></span
+            >
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              data-value="omission"
+              aria-label="細部の省略"
+            />
+          </label>
+          <label class="slider">
+            <span class="slider-head"
+              ><span>描く密度</span><output id="densityValue">50</output></span
+            >
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              data-value="density"
+              aria-label="描く密度"
+            />
+          </label>
+          <label class="slider">
+            <span class="slider-head"
+              ><span>補色の差し色</span><output id="accentValue">50</output></span
+            >
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              data-value="accent"
+              aria-label="補色の差し色"
+            />
+          </label>
+        </div>
+        <div class="setting">
+          <h3 class="setting-title">乱数のシード</h3>
+          <div class="seed-row">
+            <input
+              id="seedInput"
+              type="number"
+              min="1"
+              max="99999"
+              step="1"
+              inputmode="numeric"
+              aria-label="乱数のシード"
+            />
+            <button class="chip" id="seedBtn" type="button">別のシード</button>
+          </div>
+          <p class="setting-note">同じ写真・設定・シードなら、同じ絵になります。</p>
+        </div>
+        <div class="setting">
+          <h3 class="setting-title">効果ごとの ON / OFF</h3>
+          <label class="check"
+            ><input type="checkbox" data-effect="light" checked />光の印象(局所トーン)</label
+          >
+          <label class="check"
+            ><input type="checkbox" data-effect="color" checked />色彩(彩度の強調)</label
+          >
+          <label class="check"
+            ><input type="checkbox" data-effect="smooth" checked />細部の省略(平滑化)</label
+          >
+          <label class="check"
+            ><input type="checkbox" data-effect="direction" checked />筆の方向(方向場)</label
+          >
+          <label class="check"
+            ><input type="checkbox" data-effect="division" checked />筆触分割</label
+          >
+          <p class="setting-note">
+            切ると、その効果だけを外して描き直します。比べる時はシードを変えないでください。
+          </p>
+        </div>
+      </div>
+    </div>
     <script src="../../common/log.js"></script>
     <script src="../../common/env.js"></script>
     <script src="../../common/site.js"></script>
@@ -121,6 +346,7 @@
     </script>
     <script src="./impressionist-color.js"></script>
     <script src="./impressionist-analysis.js"></script>
+    <script src="./impressionist-palette.js"></script>
     <script src="./impressionist-planner.js"></script>
     <script src="./impressionist-renderer.js"></script>
     <script src="./impressionist.js"></script>

@@ -9,6 +9,8 @@
     typeof module !== 'undefined'
       ? require('./impressionist-analysis')
       : root.ImpressionistAnalysis;
+  var Q =
+    typeof module !== 'undefined' ? require('./impressionist-palette') : root.ImpressionistPalette;
 
   var FIELDS = 12; // 1本の筆の値の数(x, y, width, length, angle, r, g, b, opacity, pressure, brush, seed)
   var FEATHER = 0.25; // 筆の縁のぼかし(筆の幅に対する割合)。WebGL のシェーダーと同じ値
@@ -62,6 +64,8 @@
       grid = [];
     for (var i = 0; i < size * size; i++) grid.push(random() * Math.PI);
     return function (u, v) {
+      u = Math.min(1, Math.max(0, u));
+      v = Math.min(1, Math.max(0, v));
       var x = u * (size - 1),
         y = v * (size - 1),
         x0 = Math.min(size - 2, Math.floor(x)),
@@ -191,16 +195,20 @@
     return plane[yi * state.width + xi];
   }
 
-  /* 1本の筆を作る。色は参照の色に、明るさをわずかに揺らした物(線形RGB で持つ) */
-  function strokeOf(state, layer, reference, x, y, random, settings, lift) {
+  /* 1本の筆を作る。色は参照の色に、明るさをわずかに揺らした物(線形RGB で持つ)。color を渡した時はその色のまま */
+  function strokeOf(state, layer, reference, x, y, random, settings, lift, color) {
     var t = random(),
       width = widthOf(layer, t),
-      sr = sampleOf(reference.r, state, x, y),
-      sg = sampleOf(reference.g, state, x, y),
-      sb = sampleOf(reference.b, state, x, y),
-      lab = labOfSrgb(sr, sg, sb);
-    lab[0] = Math.min(1, Math.max(0, lab[0] + (random() - 0.5) * 2 * layer.jitter + (lift || 0)));
-    var rgb = C.clampChroma(C.oklchOf(lab));
+      rgb = color;
+    if (!rgb) {
+      var lab = labOfSrgb(
+        sampleOf(reference.r, state, x, y),
+        sampleOf(reference.g, state, x, y),
+        sampleOf(reference.b, state, x, y),
+      );
+      lab[0] = Math.min(1, Math.max(0, lab[0] + (random() - 0.5) * 2 * layer.jitter + (lift || 0)));
+      rgb = C.clampChroma(C.oklchOf(lab));
+    }
     return [
       x / state.long,
       y / state.long,
@@ -217,18 +225,59 @@
     ];
   }
 
+  /* 設定(筆の大きさ・描く密度)を層に当てた写しを作る */
+  function scaledLayerOf(layer, settings) {
+    var scale = settings.brushScale || 1,
+      density = settings.densityScale || 1,
+      out = Object.assign({}, layer);
+    out.width = Array.isArray(layer.width)
+      ? layer.width.map(function (w) {
+          return w * scale;
+        })
+      : layer.width * scale;
+    out.cap = Math.round(layer.cap * density);
+    if (layer.batch) out.batch = Math.round(layer.batch * density);
+    return out;
+  }
+
   /* 1つの層の筆を決める。筆は計算用の絵に描き足し、Float32Array で返す */
-  function planLayer(state, layer, settings, seed) {
-    var random = randomOf(seed),
+  function planLayer(state, baseLayer, settings, seed) {
+    var layer = scaledLayerOf(baseLayer, settings),
+      random = randomOf(seed),
       reference = referenceOf(state, layer),
       strokes = [],
       cell = Math.max(2, Math.round(widthOf(layer, 0.5) * state.long * layer.spacing)),
       importance = state.input.importance,
       previous = null;
-    function add(x, y, lift) {
-      var stroke = strokeOf(state, layer, reference, x, y, random, settings, lift);
+    function add(x, y, lift, color) {
+      var stroke = strokeOf(state, layer, reference, x, y, random, settings, lift, color);
       stamp(state, stroke);
       strokes.push(stroke);
+    }
+    /* 筆触分割: セルの参照の色の局所パレットを作り、面積比に比例した本数で色を並べて置く */
+    var dividing = layer.division && settings.division > 0;
+    function addDivided(x, y) {
+      var target = [
+          C.linearOf(sampleOf(reference.r, state, x, y)),
+          C.linearOf(sampleOf(reference.g, state, x, y)),
+          C.linearOf(sampleOf(reference.b, state, x, y)),
+        ],
+        palette = Q.paletteOf(target, {
+          spread: settings.division * settings.hueSpread,
+          count: layer.paletteSize,
+          accent: settings.accent,
+          random: random,
+        }),
+        counts = Q.countsOf(palette.weights, layer.divisionStrokes);
+      counts.forEach(function (count, i) {
+        for (var k = 0; k < count && strokes.length < layer.cap; k++)
+          add(
+            Math.min(state.width - 0.5, Math.max(0.5, x + (random() - 0.5) * cell)),
+            Math.min(state.height - 0.5, Math.max(0.5, y + (random() - 0.5) * cell)),
+            0,
+            palette.colors[i],
+          );
+      });
     }
     if (layer.mode === 'cover') {
       /* 下塗り: 全部のセルに置き(順番はシードで混ぜる)、それでも覆いきれない所に足す */
@@ -297,10 +346,14 @@
         candidates.sort(function (p, q) {
           return q[2] - p[2];
         });
+        var room = layer.cap - strokes.length,
+          perCandidate = dividing ? layer.divisionStrokes : 1;
         candidates
-          .slice(0, Math.min(layer.batch, layer.cap - strokes.length))
+          .slice(0, Math.min(layer.batch, Math.ceil(room / perCandidate)))
           .forEach(function (c) {
-            add(c[0], c[1]);
+            if (strokes.length >= layer.cap) return;
+            if (dividing) addDivided(c[0], c[1]);
+            else add(c[0], c[1]);
           });
       }
     }
@@ -339,6 +392,7 @@
     PAPER: PAPER,
     randomOf: randomOf,
     createState: createState,
+    scaledLayerOf: scaledLayerOf,
     planLayer: planLayer,
     cellErrorsOf: cellErrorsOf,
     referenceOf: referenceOf,

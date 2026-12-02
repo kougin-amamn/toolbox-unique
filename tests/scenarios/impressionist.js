@@ -1,6 +1,7 @@
-/* 印象派アトリエの通し試験(docs/design/impressionist.md の T-07・T-08。段2 の範囲)。
-   試験用の画像を解析して筆で描き終える・最後まで飛ばす・層ごとの表示・「仕組みを見る」の各表示・取り消し・
-   壊れた画像と WebGL2 が無い時の案内・外への通信が無いことを、日本語と英語で確かめる。
+/* 印象派アトリエの通し試験(docs/design/impressionist.md の T-07・T-08。段3 の範囲)。
+   試験用の画像を解析して筆で描き終える・最後まで飛ばす・層ごとの表示・比較・プリセットとスライダーと効果の切り替えでの描き直し・
+   保存・設定を覚える・「仕組みを見る」の各表示・取り消し・壊れた画像と WebGL2 が無い時の案内・外への通信が無いことを、
+   日本語と英語で確かめる。
    使い方: node tests/scenarios/impressionist.js */
 const { launch, report, splitErrors } = require('../lib/harness');
 
@@ -56,6 +57,68 @@ const GL = ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
       await page.click('[data-layer="0"]');
       if ((await page.getAttribute('[data-layer="0"]', 'aria-pressed')) !== 'true')
         problems.push(`${locale}: 下塗りまでの表示に切り替わらない`);
+      /* 比較: 値を上げると元の写真が重なり、0 に戻すと消える */
+      await page.$eval('#compareRange', (el) => {
+        el.value = '50';
+        el.dispatchEvent(new Event('input'));
+      });
+      if (!(await page.$eval('#preview', (el) => !el.hidden && el.classList.contains('overlay'))))
+        problems.push(`${locale}: 比較で元の写真が重ならない`);
+      await page.$eval('#compareRange', (el) => {
+        el.value = '0';
+        el.dispatchEvent(new Event('input'));
+      });
+      if (!(await page.isHidden('#preview')))
+        problems.push(`${locale}: 比較を 0 にしても元の写真が残る`);
+
+      /* 保存(長辺 1024px の PNG) */
+      await page.selectOption('#saveSize', '1024');
+      const [download] = await Promise.all([page.waitForEvent('download'), page.click('#saveBtn')]);
+      if (!/^impressionist-\d{8}T\d{4}\.png$/.test(download.suggestedFilename()))
+        problems.push(`${locale}: 保存の名前が「${download.suggestedFilename()}」`);
+
+      /* プリセット・スライダー・効果を変えると描き直す(アニメーションは飛ばす) */
+      const finishedCount = () => logs.filter((l) => /描き終えました\(筆/.test(l)).length;
+      async function waitRepaint(before, label) {
+        const start = Date.now();
+        while (finishedCount() <= before && Date.now() - start < 90000)
+          await page.waitForTimeout(200);
+        await page.waitForFunction(() => !document.getElementById('saveBtn').disabled, null, {
+          timeout: 30000,
+        });
+        if (finishedCount() <= before) problems.push(`${locale}: ${label}で描き直さない`);
+      }
+      let before = finishedCount();
+      await page.click('[data-preset="renoir"]');
+      await waitRepaint(before, 'プリセット');
+      if ((await page.getAttribute('[data-preset="renoir"]', 'aria-pressed')) !== 'true')
+        problems.push(`${locale}: 選んだプリセットに印が付かない`);
+      before = finishedCount();
+      await page.$eval('[data-value="division"]', (el) => {
+        el.value = '0';
+        el.dispatchEvent(new Event('change'));
+      });
+      await waitRepaint(before, 'スライダー');
+      if ((await page.getAttribute('[data-preset="renoir"]', 'aria-pressed')) !== 'false')
+        problems.push(`${locale}: スライダーを動かしてもプリセットの印が残る`);
+      before = finishedCount();
+      await page.click('#detailBtn');
+      await page.click('[data-effect="light"]');
+      await page.click('#settingsClose');
+      await waitRepaint(before, '効果の切り替え');
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('impressionist-settings')),
+      );
+      if (
+        !saved ||
+        saved.values.division !== 0 ||
+        saved.effects.light !== false ||
+        saved.preset !== null
+      )
+        problems.push(`${locale}: 設定を覚えていない: ${JSON.stringify(saved)}`);
+      if (!logs.some((l) => /保存しました\(1024×768 \/ PNG/.test(l)))
+        problems.push(`${locale}: 保存のログが無い`);
+
       const seen = new Set();
       for (const map of [
         'original',
@@ -106,8 +169,9 @@ const GL = ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
         problems.push(`${locale}: 解析のログが無い`);
       if (!logs.some((l) => /描き終えました\(筆 \d+本/.test(l)))
         problems.push(`${locale}: 描き終えたログが無い`);
-      if (logs.filter((l) => /層を描きました/.test(l)).length !== 5)
-        problems.push(`${locale}: 層のログが5つない`);
+      const layerLogs = logs.filter((l) => /層を描きました/.test(l)).length;
+      if (layerLogs < 5 || layerLogs % 5)
+        problems.push(`${locale}: 層のログが5つずつでない(${layerLogs})`);
       if (!logs.some((l) => /(解析|描画)を取り消しました/.test(l)))
         problems.push(`${locale}: 取り消しのログが無い`);
       const { real } = splitErrors(logs);
@@ -133,5 +197,5 @@ const GL = ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
   } finally {
     await site.close();
   }
-  process.exit(report('印象派アトリエ(段2)', problems) ? 0 : 1);
+  process.exit(report('印象派アトリエ(段3)', problems) ? 0 : 1);
 })();

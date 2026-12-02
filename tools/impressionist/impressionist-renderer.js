@@ -195,10 +195,14 @@
       layerCount: function () {
         return layers.length;
       },
+      dataOf: function (index) {
+        return layers[index].data;
+      },
       isLost: function () {
         return lost;
       },
-      dispose: function () {
+      /* 後片付け。release の時は WebGL の文脈も手放す(保存用の大きな canvas のメモリを早く返すため) */
+      dispose: function (release) {
         if (!gl || lost) return;
         layers.forEach(function (layer) {
           gl.deleteBuffer(layer.buffer);
@@ -206,6 +210,8 @@
         gl.deleteBuffer(quad);
         gl.deleteProgram(program);
         layers = [];
+        var extension = release && gl.getExtension('WEBGL_lose_context');
+        if (extension) extension.loseContext();
       },
     };
   }

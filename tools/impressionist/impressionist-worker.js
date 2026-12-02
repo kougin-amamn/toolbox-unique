@@ -3,6 +3,7 @@
 importScripts(
   './impressionist-color.js',
   './impressionist-analysis.js',
+  './impressionist-palette.js',
   './impressionist-planner.js',
 );
 
@@ -10,20 +11,49 @@ var C = self.ImpressionistColor,
   A = self.ImpressionistAnalysis,
   P = self.ImpressionistPlanner;
 
+/* 写真(start で届く)と解析の結果を覚えておき、設定だけが変わった時(update)は、解析の設定が同じなら筆の配置だけをやり直す。
+   どのメッセージにも依頼の番号 run を付けて返す(画面の側は古い依頼の結果を捨てる) */
+var image = null,
+  cache = null,
+  currentRun = 0;
+
+function send(message, transfer) {
+  message.run = currentRun;
+  self.postMessage(message, transfer || []);
+}
+
+/* 解析の結果を変える設定 */
+function analysisKeyOf(s) {
+  return JSON.stringify([s.smoothRadius, s.smoothEpsilon, s.toneContrast, s.toneLift, s.chroma]);
+}
+
 self.onmessage = function (event) {
-  if (event.data.type !== 'start') return;
+  var message = event.data;
+  currentRun = message.run;
   try {
-    analyze(event.data);
+    if (message.type === 'start') {
+      image = { pixels: message.pixels, width: message.width, height: message.height };
+      cache = null;
+    }
+    if (!image) return;
+    var key = analysisKeyOf(message.settings),
+      timings;
+    if (!cache || cache.key !== key) {
+      var analyzed = analyze(image, message.settings);
+      cache = { key: key, input: analyzed.input, timings: analyzed.timings };
+      timings = analyzed.timings.slice();
+    } else timings = cache.timings.slice();
+    paint(cache.input, message.settings, timings);
   } catch (e) {
-    self.postMessage({ type: 'error', reason: 'analysis', message: String((e && e.message) || e) });
+    send({ type: 'error', reason: 'analysis', message: String((e && e.message) || e) });
   }
 };
 
-function analyze(message) {
-  var w = message.width,
-    h = message.height,
-    rgba = message.pixels,
-    s = message.settings,
+function analyze(image, settings) {
+  var w = image.width,
+    h = image.height,
+    rgba = image.pixels,
+    s = settings,
     n = w * h,
     long = Math.max(w, h),
     timings = [],
@@ -32,7 +62,7 @@ function analyze(message) {
     var now = performance.now();
     timings.push({ step: name, ms: Math.round(now - mark) });
     mark = now;
-    self.postMessage({ type: 'progress', step: name });
+    send({ type: 'progress', step: name });
   }
 
   /* 前処理: 線形RGB。透明な所は白の上に置いた色として扱う */
@@ -50,10 +80,11 @@ function analyze(message) {
   step('prepare');
 
   /* 細部の省略: 輝度を案内にしたガイドフィルターで、縁を保ってならす */
-  var radius = Math.max(1, Math.round(s.smoothRadius * long));
-  var sr = A.guidedFilter(y, r, w, h, radius, s.smoothEpsilon),
-    sg = A.guidedFilter(y, g, w, h, radius, s.smoothEpsilon),
-    sb = A.guidedFilter(y, b, w, h, radius, s.smoothEpsilon),
+  /* 半径 0 は「細部の省略」を切った時(ならさない) */
+  var radius = s.smoothRadius > 0 ? Math.max(1, Math.round(s.smoothRadius * long)) : 0;
+  var sr = radius ? A.guidedFilter(y, r, w, h, radius, s.smoothEpsilon) : Float32Array.from(r),
+    sg = radius ? A.guidedFilter(y, g, w, h, radius, s.smoothEpsilon) : Float32Array.from(g),
+    sb = radius ? A.guidedFilter(y, b, w, h, radius, s.smoothEpsilon) : Float32Array.from(b),
     sy = new Float32Array(n),
     lightness = new Float32Array(n),
     labA = new Float32Array(n),
@@ -159,7 +190,7 @@ function analyze(message) {
       return maps[key].buffer;
     })
     .concat([maps.direction.angle.buffer, maps.direction.confidence.buffer]);
-  self.postMessage(
+  send(
     {
       type: 'analysis',
       width: w,
@@ -170,11 +201,12 @@ function analyze(message) {
     },
     transfer,
   );
-  paint(paintInput, s, timings);
+  return { input: paintInput, timings: timings };
 }
 
 /* 層ごとに筆を決め、できた層から送る。最後に誤差の表示用の画像を送る */
 function paint(input, s, timings) {
+  input.seed = s.seed;
   var state = P.createState(input),
     total = 0;
   s.layers.forEach(function (layer, index) {
@@ -183,15 +215,10 @@ function paint(input, s, timings) {
       ms = Math.round(performance.now() - started);
     total += strokes.length / P.FIELDS;
     timings.push({ step: 'layer-' + layer.id, ms: ms });
-    self.postMessage({ type: 'layer', index: index, id: layer.id, strokes: strokes, ms: ms }, [
-      strokes.buffer,
-    ]);
+    send({ type: 'layer', index: index, id: layer.id, strokes: strokes, ms: ms }, [strokes.buffer]);
   });
-  var error = P.errorPlaneOf(state),
-    image = heatImage(A.normalizedOf(error, 0.2));
-  self.postMessage({ type: 'done', strokes: total, timings: timings, error: image }, [
-    image.buffer,
-  ]);
+  var errorMap = heatImage(A.normalizedOf(P.errorPlaneOf(state), 0.2));
+  send({ type: 'done', strokes: total, timings: timings, error: errorMap }, [errorMap.buffer]);
 }
 
 function srgbPlaneOf(linear) {

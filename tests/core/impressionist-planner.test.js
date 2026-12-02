@@ -1,4 +1,4 @@
-/* 印象派アトリエの筆の配置の試験(docs/design/impressionist.md の T-04・T-05) */
+/* 印象派アトリエの筆の配置の試験(docs/design/impressionist.md の T-04〜T-06) */
 const a = require('assert');
 const C = require('../../tools/impressionist/impressionist-color');
 const A = require('../../tools/impressionist/impressionist-analysis');
@@ -124,3 +124,55 @@ for (let i = 0; i < 100; i++) {
   a.ok(v >= 0 && v < 1);
   a.equal(v, r2());
 }
+
+/* T-06(R-02): 筆触分割を ON にすると、近くの色のばらつきが増え、セルの平均の色のずれは大きく増えない
+   (わざと並べた色が誤差として塗りつぶされない) */
+function colorLayers(division) {
+  const state = P.createState(inputOf(11));
+  const s = { directionStrength: 0.8, division, hueSpread: 0.35, accent: 0 };
+  presets.layers.slice(0, 3).forEach((layer, i) => P.planLayer(state, layer, s, 50 + i));
+  return state;
+}
+function spreadOf(state) {
+  /* 4×4 画素ごとの OKLab の a・b の標準偏差の平均(色のばらつき) */
+  let total = 0,
+    count = 0;
+  for (let y = 0; y + 4 <= H; y += 4)
+    for (let x = 0; x + 4 <= W / 2; x += 4) {
+      const labs = [];
+      for (let j = 0; j < 4; j++)
+        for (let i = 0; i < 4; i++) {
+          const k = ((y + j) * W + x + i) * 3;
+          labs.push(
+            C.oklabOf(
+              C.linearOf(state.canvas[k]),
+              C.linearOf(state.canvas[k + 1]),
+              C.linearOf(state.canvas[k + 2]),
+            ),
+          );
+        }
+      [1, 2].forEach((c) => {
+        const m = labs.reduce((s, l) => s + l[c], 0) / labs.length;
+        total += Math.sqrt(labs.reduce((s, l) => s + (l[c] - m) ** 2, 0) / labs.length);
+        count++;
+      });
+    }
+  return total / count;
+}
+const off = colorLayers(0),
+  on = colorLayers(1);
+const reference = P.referenceOf(off, presets.layers[2]);
+const errorOff = P.cellErrorsOf(off, reference, 6).mean,
+  errorOn = P.cellErrorsOf(on, reference, 6).mean;
+a.ok(
+  spreadOf(on) > spreadOf(off) * 1.3,
+  'T-06 分割で色のばらつきが増える(' +
+    spreadOf(off).toFixed(4) +
+    ' → ' +
+    spreadOf(on).toFixed(4) +
+    ')',
+);
+a.ok(
+  errorOn < errorOff * 1.5 + 0.005,
+  'T-06 平均の色のずれは大きく増えない(' + errorOff.toFixed(4) + ' → ' + errorOn.toFixed(4) + ')',
+);

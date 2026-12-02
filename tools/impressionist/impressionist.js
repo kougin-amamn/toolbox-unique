@@ -1,6 +1,6 @@
-/* 印象派アトリエの画面の動き(段2: 読み込み・解析・仕組みを見る・筆の多層描画とアニメーション)。
+/* 印象派アトリエの画面の動き(段3: 読み込み・解析・筆の多層描画とアニメーション・描き方の設定・比較・保存)。
    画像を長辺 1024px に縮めて Worker(impressionist-worker.js)で解析と筆の配置を行い、届いた層から
-   ImpressionistRenderer(WebGL2)で描いていく。共通の log・ToolKit・I18n を使う */
+   ImpressionistRenderer(WebGL2)で描いていく。設定は impressionist-presets.json。共通の log・ToolKit・I18n を使う */
 (function () {
   'use strict';
   var $ = function (id) {
@@ -23,6 +23,19 @@
     'layer-light': '光',
   };
   var FRAMES_PER_LAYER = 75; // アニメーションで、1つの層を描くのにかけるフレームの数(約 1.2 秒)
+  var STORAGE_KEY = 'impressionist-settings';
+  var VALUE_KEYS = [
+    'light',
+    'saturation',
+    'division',
+    'direction',
+    'brush',
+    'omission',
+    'density',
+    'accent',
+  ];
+  var EFFECT_KEYS = ['light', 'color', 'smooth', 'direction', 'division'];
+  var MAX_SEED = 99999;
   var LEGENDS = {
     painting:
       '筆触だけで描いた絵です。下塗り → 基本形状 → 色彩 → 細部 → 光の順に、大きな筆から小さな筆へ重ねています。元の写真の画素は使っていません。',
@@ -59,10 +72,19 @@
     finished = false,
     skipping = false,
     animating = false,
-    errorImage = null;
+    errorImage = null,
+    run = 0,
+    choice = null,
+    maxSize = 0;
+
+  var language = window.I18n && I18n.language === 'en' ? 'en' : 'ja';
 
   function say(text, vars) {
     return window.I18n ? I18n.say(text, vars) : log.format(text, vars);
+  }
+
+  function textOf(value) {
+    return typeof value === 'string' ? value : value[language] || value.ja;
   }
 
   function show(screen) {
@@ -72,17 +94,111 @@
 
   /* ---- 設定 ---- */
 
-  /* 0〜100 の値を、mapping の [最小, 最大] で内部の値に直す */
-  function settingsOf(preset) {
+  /* 描き方の選択(プリセット・0〜100 の値・効果の ON / OFF・シード)。この端末に覚えておく */
+  function defaultChoice() {
+    var first = presets.presets[0];
+    var effects = {};
+    EFFECT_KEYS.forEach(function (k) {
+      effects[k] = true;
+    });
+    return {
+      preset: first.id,
+      values: Object.assign({}, first.values),
+      effects: effects,
+      seed: presets.fixed.seed,
+    };
+  }
+
+  function loadChoice() {
+    var base = defaultChoice();
+    try {
+      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (!saved) return base;
+      VALUE_KEYS.forEach(function (k) {
+        var v = saved.values && Number(saved.values[k]);
+        if (v >= 0 && v <= 100) base.values[k] = v;
+      });
+      EFFECT_KEYS.forEach(function (k) {
+        if (saved.effects && typeof saved.effects[k] === 'boolean')
+          base.effects[k] = saved.effects[k];
+      });
+      if (saved.seed >= 1 && saved.seed <= MAX_SEED) base.seed = Math.round(saved.seed);
+      base.preset = presetOf(saved.preset) ? saved.preset : null;
+    } catch (e) {
+      log.warn('描き方の設定を読み込めなかったので初期値にしました', e);
+    }
+    return base;
+  }
+
+  function saveChoice() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(choice));
+    } catch (e) {
+      log.warn('描き方の設定を保存できませんでした(このページだけ有効です)', e);
+    }
+  }
+
+  function presetOf(id) {
+    return presets.presets.find(function (p) {
+      return p.id === id;
+    });
+  }
+
+  /* 0〜100 の値を mapping の [最小, 最大] で内部の値に直し、切った効果を外す */
+  function settingsOf(current) {
     var settings = Object.assign({ layers: presets.layers }, presets.fixed);
     Object.keys(presets.mapping).forEach(function (key) {
-      var value = preset.values[key] / 100;
+      var value = current.values[key] / 100;
       Object.keys(presets.mapping[key]).forEach(function (name) {
         var range = presets.mapping[key][name];
         settings[name] = range[0] + (range[1] - range[0]) * value;
       });
     });
+    var effects = current.effects;
+    if (!effects.light) {
+      settings.toneContrast = 1;
+      settings.toneLift = 0;
+    }
+    if (!effects.color) settings.chroma = 1;
+    if (!effects.smooth) settings.smoothRadius = 0;
+    if (!effects.direction) settings.directionStrength = 0;
+    if (!effects.division) settings.division = 0;
+    settings.seed = current.seed;
     return settings;
+  }
+
+  function showChoice() {
+    Array.prototype.forEach.call($('presetChips').querySelectorAll('.chip'), function (chip) {
+      chip.setAttribute('aria-pressed', String(chip.dataset.preset === choice.preset));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-value]'), function (input) {
+      input.value = choice.values[input.dataset.value];
+      $(input.dataset.value + 'Value').textContent = input.value;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-effect]'), function (box) {
+      box.checked = choice.effects[box.dataset.effect];
+    });
+    $('seedInput').value = choice.seed;
+  }
+
+  function buildPresetChips() {
+    var box = $('presetChips');
+    presets.presets.forEach(function (preset) {
+      var chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip';
+      chip.dataset.preset = preset.id;
+      chip.dataset.log = textOf(preset.name);
+      chip.textContent = textOf(preset.name);
+      box.append(chip);
+    });
+  }
+
+  /* 設定を変えた時: 覚えて、同じ写真を描き直す(アニメーションは飛ばす) */
+  function changeChoice() {
+    saveChoice();
+    showChoice();
+    if (source) request('update');
   }
 
   /* ---- 画像の読み込み ---- */
@@ -205,52 +321,60 @@
     begin(imageDataOf(canvas, w, h));
   }
 
-  /* ---- 解析 ---- */
+  /* ---- 解析と筆の配置(Worker) ---- */
 
   function begin(imageData) {
-    stopWorker();
     source = imageData;
-    result = null;
-    errorImage = null;
-    queue = [];
-    painted = 0;
-    finished = false;
-    skipping = false;
     preview.width = imageData.width;
     preview.height = imageData.height;
     previewContext.putImageData(imageData, 0, 0);
     if (!setUpRenderer(imageData.width, imageData.height)) return;
-    setMap('original');
-    setMapsEnabled(false);
-    $('layerChips').hidden = true;
-    $('skipBtn').hidden = true;
-    $('cancelBtn').hidden = false;
-    $('otherBtn').hidden = true;
-    $('timingText').textContent = '';
+    result = null;
     $('startStatus').textContent = '';
     show('work');
+    setMap('original');
+    request('start');
+  }
+
+  /* 解析(写真が変わった時・解析の設定が変わった時)と筆の配置を頼む。前の依頼の結果は捨てる */
+  function request(kind) {
+    run++;
+    if (!worker) {
+      worker = new Worker('./impressionist-worker.js');
+      worker.onmessage = onWorkerMessage;
+      worker.onerror = function (e) {
+        fail(e);
+      };
+      kind = 'start';
+    }
+    queue = [];
+    painted = 0;
+    finished = false;
+    errorImage = null;
+    skipping = kind === 'update';
+    renderer.reset(source.width, source.height);
+    setMapsEnabled(!!result, ['error']);
+    $('layerChips').hidden = true;
+    $('compareRow').hidden = true;
+    $('saveBtn').disabled = true;
+    $('skipBtn').hidden = kind === 'update';
+    $('cancelBtn').hidden = false;
+    $('otherBtn').hidden = true;
+    $('statusText').textContent = kind === 'update' ? '描き直しています…' : '解析しています…';
     startedAt = performance.now();
-    $('statusText').textContent = '解析しています…';
-    worker = new Worker('./impressionist-worker.js');
-    worker.onmessage = onWorkerMessage;
-    worker.onerror = function (e) {
-      fail(e);
-    };
-    var pixels = new Uint8ClampedArray(imageData.data);
-    worker.postMessage(
-      {
-        type: 'start',
-        width: imageData.width,
-        height: imageData.height,
-        pixels: pixels,
-        settings: settingsOf(presets.presets[0]),
-      },
-      [pixels.buffer],
-    );
+    var message = { type: kind, run: run, settings: settingsOf(choice) };
+    if (kind === 'start') {
+      var pixels = new Uint8ClampedArray(source.data);
+      message.width = source.width;
+      message.height = source.height;
+      message.pixels = pixels;
+      worker.postMessage(message, [pixels.buffer]);
+    } else worker.postMessage(message);
   }
 
   function onWorkerMessage(event) {
     var message = event.data;
+    if (message.run !== run) return;
     if (message.type === 'progress') {
       $('statusText').textContent = say('解析しています…({段階})', {
         段階: say(STEPS[message.step]),
@@ -261,8 +385,9 @@
       $('statusText').textContent = '筆を置く場所を決めています…';
       showTimings(message.timings);
       setMapsEnabled(true, ['error']);
-      setMap('painting');
-      $('skipBtn').hidden = false;
+      if (currentMap === 'original') setMap('painting');
+      else drawMap();
+      $('skipBtn').hidden = skipping;
       log(
         '解析を終えました(合計 ' +
           total +
@@ -296,7 +421,6 @@
       finished = true;
       errorImage = message.error;
       showTimings(message.timings);
-      stopWorker();
       log(
         '描き終えました(筆 ' +
           message.strokes +
@@ -318,16 +442,32 @@
       .join(' / ');
   }
 
+  function fail(error) {
+    stopWorker();
+    $('statusText').textContent = '解析でエラーが発生しました。別の画像で試してください';
+    $('cancelBtn').hidden = true;
+    $('skipBtn').hidden = true;
+    $('otherBtn').hidden = false;
+    log.error('解析でエラーが発生しました', error);
+  }
+
+  function stopWorker() {
+    if (worker) worker.terminate();
+    worker = null;
+  }
+
   /* ---- 描画とアニメーション ---- */
+
+  function rendererOptions(onLost) {
+    return { paper: P.PAPER, feather: P.FEATHER, bristle: presets.fixed.bristle, onLost: onLost };
+  }
 
   function setUpRenderer(width, height) {
     try {
       if (!renderer)
-        renderer = ImpressionistRenderer.create(paintCanvas, {
-          paper: P.PAPER,
-          feather: P.FEATHER,
-          bristle: presets.fixed.bristle,
-          onLost: function (state) {
+        renderer = ImpressionistRenderer.create(
+          paintCanvas,
+          rendererOptions(function (state) {
             if (state === 'lost') {
               $('statusText').textContent = '描画が中断されました。戻るまで待っています…';
               log.warn('WebGL の状態が失われました');
@@ -336,8 +476,8 @@
               $('statusText').textContent = '描き直しました';
               log('WebGL の状態が戻ったので描き直しました');
             }
-          },
-        });
+          }),
+        );
       renderer.reset(width, height);
       return true;
     } catch (e) {
@@ -347,7 +487,7 @@
     }
   }
 
-  /* 届いた層を、1フレームずつ少しずつ描く。「最後まで飛ばす」の時は残りを一度に描く */
+  /* 届いた層を、1フレームずつ少しずつ描く。「最後まで飛ばす」の時と描き直しの時は残りを一度に描く */
   function animate() {
     if (animating) return;
     animating = true;
@@ -381,9 +521,14 @@
     $('skipBtn').hidden = true;
     $('cancelBtn').hidden = true;
     $('otherBtn').hidden = false;
+    $('saveBtn').disabled = false;
     setMapsEnabled(true);
     setLayer(renderer.layerCount() - 1, false);
-    if (currentMap === 'painting') $('layerChips').hidden = false;
+    if (currentMap === 'painting') {
+      $('layerChips').hidden = false;
+      $('compareRow').hidden = false;
+    }
+    updateCompare();
   }
 
   function setLayer(index, redraw) {
@@ -393,17 +538,16 @@
     if (redraw) renderer.drawUpTo(index);
   }
 
-  function fail(error) {
-    stopWorker();
-    $('statusText').textContent = '解析でエラーが発生しました。別の画像で試してください';
-    $('cancelBtn').hidden = true;
-    $('otherBtn').hidden = false;
-    log.error('解析でエラーが発生しました', error);
-  }
-
-  function stopWorker() {
-    if (worker) worker.terminate();
-    worker = null;
+  /* 比較: 元の写真の canvas を絵の上に重ね、左から値の % だけを見せる */
+  function updateCompare() {
+    var value = Number($('compareRange').value),
+      on = currentMap === 'painting' && finished && value > 0;
+    preview.classList.toggle('overlay', on);
+    preview.style.clipPath = on ? 'inset(0 ' + (100 - value) + '% 0 0)' : '';
+    if (currentMap === 'painting') {
+      preview.hidden = !on;
+      if (on) previewContext.putImageData(source, 0, 0);
+    }
   }
 
   /* ---- 仕組みを見る ---- */
@@ -431,12 +575,16 @@
     paintCanvas.hidden = !isPainting;
     preview.hidden = isPainting;
     $('layerChips').hidden = !(isPainting && finished);
+    $('compareRow').hidden = !(isPainting && finished);
+    preview.classList.remove('overlay');
+    preview.style.clipPath = '';
     drawMap();
+    if (isPainting) updateCompare();
   }
 
   function drawMap() {
     if (!source || currentMap === 'painting') return;
-    if (currentMap === 'error')
+    if (currentMap === 'error' && errorImage)
       return previewContext.putImageData(
         new ImageData(errorImage, source.width, source.height),
         0,
@@ -477,6 +625,90 @@
       }
   }
 
+  /* ---- 保存 ---- */
+
+  /* 選んだ長辺で、筆のデータを別の canvas に描き直して保存する(解析はやり直さない) */
+  function saveImage() {
+    var long = Number($('saveSize').value),
+      format = $('saveFormat').value,
+      scale = long / Math.max(source.width, source.height),
+      width = Math.round(source.width * scale),
+      height = Math.round(source.height * scale),
+      started = performance.now(),
+      canvas = document.createElement('canvas'),
+      saver = null;
+    $('saveBtn').disabled = true;
+    $('saveStatus').textContent = '保存する画像を作っています…';
+    try {
+      saver = ImpressionistRenderer.create(
+        canvas,
+        rendererOptions(function () {}),
+      );
+      saver.reset(width, height);
+      for (var i = 0; i < renderer.layerCount(); i++) saver.addLayer(renderer.dataOf(i));
+      saver.drawUpTo(renderer.layerCount() - 1);
+    } catch (e) {
+      if (saver) saver.dispose(true);
+      $('saveBtn').disabled = false;
+      $('saveStatus').textContent =
+        'この大きさでは保存できませんでした。小さい大きさを選んでください';
+      log.error('保存する画像を作る時にエラーが発生しました', e);
+      return;
+    }
+    canvas.toBlob(
+      function (blob) {
+        saver.dispose(true);
+        $('saveBtn').disabled = false;
+        if (!blob) {
+          $('saveStatus').textContent =
+            'この大きさでは保存できませんでした。小さい大きさを選んでください';
+          log.warn('保存する画像を作れませんでした(' + width + '×' + height + ')');
+          return;
+        }
+        var stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 13),
+          link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'impressionist-' + stamp + '.' + (format === 'png' ? 'png' : 'jpg');
+        link.dataset.log = '画像のダウンロード';
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(function () {
+          URL.revokeObjectURL(link.href);
+        }, 10000);
+        var size = (blob.size / 1024 / 1024).toFixed(1);
+        $('saveStatus').textContent = say('保存しました({幅}×{高さ} / {大きさ}MB)', {
+          幅: width,
+          高さ: height,
+          大きさ: size,
+        });
+        log(
+          '保存しました(' +
+            width +
+            '×' +
+            height +
+            ' / ' +
+            format.toUpperCase() +
+            ' / ' +
+            size +
+            'MB / ' +
+            Math.round(performance.now() - started) +
+            'ms)',
+        );
+      },
+      'image/' + format,
+      Number($('saveQuality').value) / 100,
+    );
+  }
+
+  /* 端末が描ける大きさを超える保存の大きさは選べなくする */
+  function limitSaveSizes() {
+    Array.prototype.forEach.call($('saveSize').options, function (option) {
+      option.disabled = maxSize > 0 && Number(option.value) > maxSize;
+    });
+    if ($('saveSize').selectedOptions[0].disabled) $('saveSize').value = '1024';
+  }
+
   /* ---- 操作 ---- */
 
   $('fileInput').addEventListener('change', function () {
@@ -496,12 +728,59 @@
     var chip = event.target.closest('.chip');
     if (chip) setLayer(Number(chip.dataset.layer), true);
   });
+  $('compareRange').addEventListener('input', updateCompare);
+  $('presetChips').addEventListener('click', function (event) {
+    var chip = event.target.closest('.chip');
+    if (!chip) return;
+    var preset = presetOf(chip.dataset.preset);
+    choice.preset = preset.id;
+    choice.values = Object.assign({}, preset.values);
+    changeChoice();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-value]'), function (input) {
+    input.addEventListener('input', function () {
+      $(input.dataset.value + 'Value').textContent = input.value;
+    });
+    input.addEventListener('change', function () {
+      choice.values[input.dataset.value] = Number(input.value);
+      choice.preset = null;
+      changeChoice();
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-effect]'), function (box) {
+    box.addEventListener('change', function () {
+      choice.effects[box.dataset.effect] = box.checked;
+      changeChoice();
+    });
+  });
+  $('seedInput').addEventListener('change', function () {
+    var seed = Math.round(Number(this.value));
+    if (seed >= 1 && seed <= MAX_SEED) {
+      choice.seed = seed;
+      changeChoice();
+    } else this.value = choice.seed;
+  });
+  $('seedBtn').addEventListener('click', function () {
+    choice.seed = (choice.seed % MAX_SEED) + 1;
+    changeChoice();
+  });
+  $('detailBtn').addEventListener('click', function () {
+    $('setBtn').click();
+  });
+  $('saveFormat').addEventListener('change', function () {
+    $('qualityRow').hidden = this.value !== 'jpeg';
+  });
+  $('saveQuality').addEventListener('input', function () {
+    $('qualityValue').textContent = this.value;
+  });
+  $('saveBtn').addEventListener('click', saveImage);
   $('skipBtn').addEventListener('click', function () {
     skipping = true;
   });
   $('cancelBtn').addEventListener('click', function () {
     stopWorker();
     queue = [];
+    run++;
     log(result ? '描画を取り消しました' : '解析を取り消しました');
     show('start');
   });
@@ -514,17 +793,21 @@
     return true;
   }, '解析');
 
-  /* WebGL2 は段2から描画に使う。使えない端末では、最初に案内して止める */
-  function hasWebgl2() {
+  /* WebGL2 で描く。使えない端末では、最初に案内して止める */
+  function webglLimit() {
     try {
-      return !!document.createElement('canvas').getContext('webgl2');
+      var gl = document.createElement('canvas').getContext('webgl2');
+      if (!gl) return 0;
+      var dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+      return Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), dims[0], dims[1]);
     } catch (e) {
-      return false;
+      return 0;
     }
   }
 
   log.started.later();
-  var supported = hasWebgl2();
+  maxSize = webglLimit();
+  var supported = maxSize > 0;
   if (!supported) {
     $('unsupportedText').hidden = false;
     $('fileLabel').hidden = true;
@@ -540,8 +823,15 @@
     })
     .then(function (json) {
       presets = json;
+      choice = loadChoice();
+      buildPresetChips();
+      showChoice();
+      limitSaveSizes();
       log.started(
-        'WebGL2 ' + (supported ? 'あり' : 'なし') + ' / プリセット ' + json.presets.length,
+        'WebGL2 ' +
+          (supported ? 'あり(最大 ' + maxSize + 'px)' : 'なし') +
+          ' / プリセット ' +
+          (choice.preset || 'カスタム'),
       );
     })
     .catch(function (e) {
