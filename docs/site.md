@@ -77,6 +77,7 @@ resource: "index-data.json"
 
 ## 公開
 
+- 公開先: https://toolbox-unique.kougin-amann.workers.dev/
 - リポジトリ `kougin-amamn/toolbox-unique` の `main` に push すると、Cloudflare(Workers の静的配信、`wrangler.jsonc`)が公開する。Cloudflare 側は利用者が設定した(Workers & Pages → GitHub → `toolbox-unique`、`npx wrangler deploy`)。smartools と同じ(2026-12-02)。
 - 公開しない物は `.assetsignore` に書く(`docs`・`tests`・`scripts` など)。
 - `wrangler.jsonc` を消さない。無いと wrangler が自動設定でサイトの種類を推測し、組み立てに失敗することがある(Jekyll と誤った。2026-12-02)。
