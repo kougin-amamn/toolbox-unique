@@ -380,7 +380,8 @@
         "解析した刻み": "As analyzed",
         "解析した刻みの倍": "Double the analyzed beats",
         "解析した刻みの半分": "Half the analyzed beats",
-        "拍が細かすぎる・粗すぎる時は、上のボタンで刻みを変えられます(この音源では次も同じ刻みを使います)。拍子と小節の頭は出しません。": "If the beats are too fine or too coarse, change them with the buttons above (this audio will use the same setting next time). Time signature and downbeats are not shown."
+        "拍が細かすぎる・粗すぎる時は、上のボタンで刻みを変えられます(この音源では次も同じ刻みを使います)。拍子と小節の頭は出しません。": "If the beats are too fine or too coarse, change them with the buttons above (this audio will use the same setting next time). Time signature and downbeats are not shown.",
+        "打楽器の音(ドラムなど)を優先して拍を求めました。": "Beats were found with priority on percussion (such as drums)."
       }
     }
   },

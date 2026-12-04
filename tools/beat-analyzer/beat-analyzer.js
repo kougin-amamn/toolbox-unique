@@ -209,6 +209,7 @@
             bpm: result.bpm,
             beats: result.beats,
             strengths: result.strengths,
+            drums: result.drums,
             level: 0,
             duration: loaded.duration,
             analyzer: 'own ' + C.ANALYZER_VERSION,
@@ -219,6 +220,7 @@
               result.bpm.toFixed(1) +
               ' / 拍 ' +
               result.beats.length +
+              (result.drums ? ' / ドラム優先' : '') +
               ' / 読み込み ' +
               loaded.loadMs +
               'ms / 解析 ' +
@@ -324,6 +326,7 @@
     $('player').src = audioUrl;
     $('durationText').textContent = C.timeTextOf(loaded.duration).replace(/\.\d+$/, '');
     $('cachedText').hidden = !!result;
+    $('drumsText').hidden = !record.drums;
     $('timingsText').textContent = result
       ? say('読み込み {読み込み}ms / 解析 {解析}ms({場所})', {
           読み込み: loaded.loadMs,

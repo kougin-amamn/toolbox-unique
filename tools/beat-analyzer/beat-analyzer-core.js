@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
 
-  var ANALYZER_VERSION = 2; // 解析の中身を変えたら上げる(前の結果を使わなくなる)
+  var ANALYZER_VERSION = 3; // 解析の中身を変えたら上げる(前の結果を使わなくなる)
   var SAMPLE_RATE = 44100; // 読み込んだ音の標本化周波数
   var MIN_TEMPO = 40,
     MAX_TEMPO = 208;
@@ -19,6 +19,8 @@
     FAST_TEMPO = 160, // これより速く、1つおきの拍が弱い時は、刻みを半分にする
     MIDDLE_RATIO = 0.6,
     ALTERNATE_RATIO = 0.5,
+    MEDIAN_REACH = 10, // 打楽器の部分を分ける中央値の幅(前後 10 フレーム = 約 0.1 秒)
+    DRUM_SHARE = 0.03, // 短く鳴る音がこの割合以上なら、ドラムがあるとみなす(合成の音で決めた目安)
     FLAT = 0.05; // 立ち上がりがこれより小さい時は、変化が無いとみなす(持続する正弦波で 0.02、小さなクリックで 0.2)
 
   /* 直前の拍の添字(二分探索)。最初の拍より前は -1 */
@@ -206,43 +208,14 @@
     return edges;
   }
 
-  /* 立ち上がりの強さ(フレームごと)。帯域ごとの振幅を対数で縮め、増えた分だけを足す(スペクトル差分)。
-     ゆっくりした変化は、前後 0.5 秒の平均を引いて除く。値は二乗平均の平方根で割ってそろえる */
-  function onsetEnvelopeOf(samples) {
-    var x = halfOf(samples),
-      frames = x.length >= WINDOW ? Math.floor((x.length - WINDOW) / HOP) + 1 : 0,
-      edges = bandEdgesOf(),
-      bands = edges.length - 1,
-      transform = transformerOf(WINDOW),
-      hann = new Float32Array(WINDOW),
-      re = new Float64Array(WINDOW),
-      im = new Float64Array(WINDOW),
-      previous = new Float32Array(bands),
-      flux = new Float32Array(frames),
-      scale = 1000 / (WINDOW / 4); // 振幅 1 の正弦波が 1000 になる
-    for (var i = 0; i < WINDOW; i++) hann[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / WINDOW);
-    for (var f = 0; f < frames; f++) {
-      var offset = f * HOP;
-      for (i = 0; i < WINDOW; i++) {
-        re[i] = x[offset + i] * hann[i];
-        im[i] = 0;
-      }
-      transform(re, im);
-      var sum = 0;
-      for (var band = 0; band < bands; band++) {
-        var energy = 0;
-        for (var b = edges[band]; b < edges[band + 1]; b++) energy += re[b] * re[b] + im[b] * im[b];
-        var level = Math.log(1 + scale * Math.sqrt(energy / (edges[band + 1] - edges[band])));
-        if (f > 0 && level > previous[band]) sum += level - previous[band];
-        previous[band] = level;
-      }
-      flux[f] = sum;
-    }
-    var reach = Math.round(FPS / 2),
+  /* 増えた分だけの和(スペクトル差分)から、ゆっくりした変化(前後 0.5 秒の平均)を引き、二乗平均の平方根で割る */
+  function normalizedOf(flux) {
+    var frames = flux.length,
+      reach = Math.round(FPS / 2),
       prefix = new Float64Array(frames + 1),
-      values = new Float32Array(frames);
-    for (f = 0; f < frames; f++) prefix[f + 1] = prefix[f] + flux[f];
-    var square = 0;
+      values = new Float32Array(frames),
+      square = 0;
+    for (var f = 0; f < frames; f++) prefix[f + 1] = prefix[f] + flux[f];
     for (f = 0; f < frames; f++) {
       var low = Math.max(0, f - reach),
         high = Math.min(frames, f + reach + 1),
@@ -253,6 +226,91 @@
     var deviation = frames ? Math.sqrt(square / frames) : 0;
     for (f = 0; f < frames; f++) values[f] = deviation > FLAT ? values[f] / deviation : 0;
     return values;
+  }
+
+  /* 帯域ごとの振幅の並び(levels[f * bands + band])から、対数で縮めた振幅の増えた分の和 */
+  function fluxOf(levels, frames, bands) {
+    var flux = new Float32Array(frames),
+      scale = 1000 / (WINDOW / 4); // 振幅 1 の正弦波が 1000 になる
+    for (var f = 1; f < frames; f++) {
+      var sum = 0;
+      for (var band = 0; band < bands; band++) {
+        var now = Math.log(1 + scale * levels[f * bands + band]),
+          before = Math.log(1 + scale * levels[(f - 1) * bands + band]);
+        if (now > before) sum += now - before;
+      }
+      flux[f] = sum;
+    }
+    return flux;
+  }
+
+  /* 打楽器の部分(Fitzgerald 2010 の考え方を時間の方向だけに使う): 帯域ごとに、前後 0.1 秒の中央値より
+     出っ張った分。続く音(声・弦・和音)は中央値に近く、短く鳴る音(ドラム)だけが残る */
+  function percussiveOf(levels, frames, bands) {
+    var out = new Float32Array(levels.length),
+      window = [];
+    for (var band = 0; band < bands; band++)
+      for (var f = 0; f < frames; f++) {
+        window.length = 0;
+        for (
+          var g = Math.max(0, f - MEDIAN_REACH);
+          g <= Math.min(frames - 1, f + MEDIAN_REACH);
+          g++
+        )
+          window.push(levels[g * bands + band]);
+        window.sort(function (x, y) {
+          return x - y;
+        });
+        var rest = levels[f * bands + band] - window[window.length >> 1];
+        out[f * bands + band] = rest > 0 ? rest : 0;
+      }
+    return out;
+  }
+
+  /* 立ち上がりの強さ(フレームごと)。30Hz〜8kHz を 1 オクターブに 3 つの帯域に分け、帯域ごとの振幅から求める。
+     ドラムがある時(短く鳴る音の割合が DRUM_SHARE 以上)は、打楽器の部分だけの立ち上がりを使い、
+     ドラムの拍を優先する。拍の時刻を小数まで求めるのは、山の形がなめらかな全体の立ち上がり(timing)で行う。
+     { values, timing, drums, share } */
+  function onsetEnvelopeOf(samples) {
+    var x = halfOf(samples),
+      frames = x.length >= WINDOW ? Math.floor((x.length - WINDOW) / HOP) + 1 : 0,
+      edges = bandEdgesOf(),
+      bands = edges.length - 1,
+      transform = transformerOf(WINDOW),
+      hann = new Float32Array(WINDOW),
+      re = new Float64Array(WINDOW),
+      im = new Float64Array(WINDOW),
+      levels = new Float32Array(frames * bands);
+    for (var i = 0; i < WINDOW; i++) hann[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / WINDOW);
+    for (var f = 0; f < frames; f++) {
+      var offset = f * HOP;
+      for (i = 0; i < WINDOW; i++) {
+        re[i] = x[offset + i] * hann[i];
+        im[i] = 0;
+      }
+      transform(re, im);
+      for (var band = 0; band < bands; band++) {
+        var energy = 0;
+        for (var b = edges[band]; b < edges[band + 1]; b++) energy += re[b] * re[b] + im[b] * im[b];
+        levels[f * bands + band] = Math.sqrt(energy / (edges[band + 1] - edges[band]));
+      }
+    }
+    var percussive = percussiveOf(levels, frames, bands),
+      total = 0,
+      short = 0;
+    for (i = 0; i < levels.length; i++) {
+      total += levels[i];
+      short += percussive[i];
+    }
+    var share = total > 0 ? short / total : 0,
+      drums = share >= DRUM_SHARE;
+    var whole = normalizedOf(fluxOf(levels, frames, bands));
+    return {
+      values: drums ? normalizedOf(fluxOf(percussive, frames, bands)) : whole,
+      timing: whole,
+      drums: drums,
+      share: share,
+    };
   }
 
   /* フレームの番号を秒に。差分は音が窓に入り始めたフレームで強く出るので、窓の頭から 0.7 の位置を拍の時刻とする
@@ -433,17 +491,19 @@
 
   /* 44.1kHz・モノラルの信号の拍。strengths は拍ごとの立ち上がりの強さ(刻みを半分にする時、残す側を選ぶため) */
   function rhythmOf(samples) {
-    var envelope = onsetEnvelopeOf(samples),
+    var onset = onsetEnvelopeOf(samples),
+      envelope = onset.values,
       tempo = tempoOf(envelope);
-    if (!tempo) return { bpm: 0, beats: [], strengths: [] };
+    if (!tempo) return { bpm: 0, beats: [], strengths: [], drums: onset.drums };
     var frames = beatFramesOf(envelope, tempo.period),
       revised = revisedPeriodOf(envelope, frames, tempo.period);
     if (revised) frames = beatFramesOf(envelope, revised);
     var beats = frames.map(function (f) {
-      return timeOfFrame(refinedFrameOf(envelope, f));
+      return timeOfFrame(refinedFrameOf(onset.timing, f));
     });
     return {
       bpm: bpmOf(beats) || tempo.bpm,
+      drums: onset.drums,
       beats: beats,
       strengths: frames.map(function (f) {
         return Math.round(strengthAt(envelope, f) * 1000) / 1000;

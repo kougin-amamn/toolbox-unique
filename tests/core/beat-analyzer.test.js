@@ -1,4 +1,4 @@
-/* ビート解析の計算の試験(docs/design/beat-analyzer.md の T-01〜T-06) */
+/* ビート解析の計算の試験(docs/design/beat-analyzer.md の T-01〜T-07) */
 const a = require('assert');
 const C = require('../../tools/beat-analyzer/beat-analyzer-core');
 
@@ -120,6 +120,38 @@ cases.forEach(([name, samples, truth, bpm]) => {
   const mean = late.reduce((x, y) => x + y, 0) / late.length;
   a.ok(Math.abs(mean) < 0.01, `${name}: 拍の時刻のずれ ${(mean * 1000).toFixed(1)}ms`);
 });
+
+/* T-07 ドラムの優先。ドラム(100 BPM)より大きな音で、付点 8 分(133 BPM の間隔)に鳴る旋律があっても、ドラムの拍を取る */
+function leadOf(seconds, step, gain) {
+  const x = new Float32Array(seconds * R),
+    notes = [220, 262, 330, 392, 294];
+  let k = 0;
+  for (let t = 0.65; t < seconds - 1; t += step) {
+    const start = Math.round(t * R),
+      length = Math.round(step * 0.9 * R),
+      freq = notes[k++ % notes.length];
+    for (let i = 0; i < length && start + i < x.length; i++) {
+      const u = i / R,
+        envelope = Math.min(1, u / 0.005) * Math.min(1, (step * 0.9 - u) / 0.02);
+      let v = 0;
+      for (let h = 1; h <= 6; h++) v += Math.sin(2 * Math.PI * freq * h * u) / h;
+      x[start + i] += gain * envelope * v * 0.4;
+    }
+  }
+  return x;
+}
+{
+  const truth = beatsAt(100, 100, 30),
+    lead = leadOf(30, 0.45, 2),
+    x = drumsOf(truth, 30).map((v, i) => v + lead[i]);
+  const r = C.rhythmOf(x);
+  a.ok(r.drums, 'ドラムがあると分かる');
+  a.ok(
+    scoreOf(r.beats, truth) >= 0.95 && Math.abs(r.bpm - 100) < 1,
+    `ドラムの拍を取る(${r.bpm.toFixed(1)} BPM)`,
+  );
+  a.ok(!C.onsetEnvelopeOf(lead).drums, '旋律だけならドラムは無い');
+}
 
 /* T-05 刻みの見直し(作った立ち上がりで)。遅すぎて真ん中にも強い音があれば倍、速すぎて1つおきが弱ければ半分 */
 {

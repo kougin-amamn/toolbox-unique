@@ -76,6 +76,7 @@ async function waitResult(page) {
       const at = await page.evaluate(() => document.getElementById('player').currentTime);
       if (Math.abs(at - 15) > 0.5) problems.push(`${locale}: 帯を押した位置へ移らない(${at})`);
 
+      if (await page.isHidden('#drumsText')) problems.push(`${locale}: 打楽器を優先した説明が無い`);
       /* 刻みを倍・半分にできる */
       const rowCount = () => page.$$eval('#beatRows tr', (r) => r.length);
       await page.click('#doubleBtn');
@@ -146,7 +147,11 @@ async function waitResult(page) {
         problems.push(`${locale}: 拍の無い音の案内が「${toneText}」`);
 
       if (outside.length) problems.push(`${locale}: 外への通信がある: ${outside.join(' ')}`);
-      if (!logs.some((l) => /解析を終えました\(BPM 12\d\.\d \/ 拍 39 .*\/ Worker\)/.test(l)))
+      if (
+        !logs.some((l) =>
+          /解析を終えました\(BPM 12\d\.\d \/ 拍 39 \/ ドラム優先 .*\/ Worker\)/.test(l),
+        )
+      )
         problems.push(`${locale}: 解析のログが無い`);
       if (!logs.some((l) => /前に解析した結果を使いました/.test(l)))
         problems.push(`${locale}: 前の結果のログが無い`);
