@@ -72,6 +72,10 @@
     "impressionist": {
       "title": "印象派アトリエ",
       "desc": "写真を、筆触を重ねて印象派風の絵に描き直す"
+    },
+    "beat-analyzer": {
+      "title": "ビート解析",
+      "desc": "曲の拍を見つけて、再生に合わせて見える化する"
     }
   },
   "launchers": {

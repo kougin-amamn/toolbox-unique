@@ -1,0 +1,162 @@
+/* ビート解析の通し試験(docs/design/beat-analyzer.md の T-04)。Essentia.js の代わり(tests/stubs)で、
+   試しの音を Worker で解析し、拍・BPM・再生に合わせた表示・一覧・前の結果の利用・画面の側での解析・
+   短すぎる音と壊れたファイルの案内を、日本語と英語で確かめる。使い方: node tests/scenarios/beat-analyzer.js */
+const { launch, report, splitErrors } = require('../lib/harness');
+const C = require('../../tools/beat-analyzer/beat-analyzer-core');
+
+const PAGE = 'tools/beat-analyzer/beat-analyzer.html';
+const WORKER_STUBS = {
+  'essentia-wasm.umd.js': 'essentia-wasm-umd.js',
+  'essentia.js-core.umd.js': 'essentia-core.js',
+  'essentia-wasm.web.js': 'essentia-wasm-web.js',
+  'essentia.js-core.js': 'essentia-core.js',
+};
+/* UMD 版だけ読めない時(Worker では使えず、画面の側で解析する) */
+const MAIN_STUBS = {
+  'essentia-wasm.web.js': 'essentia-wasm-web.js',
+  'essentia.js-core.js': 'essentia-core.js',
+};
+
+async function waitResult(page) {
+  await page.waitForFunction(
+    () =>
+      !document.getElementById('resultScreen').hidden ||
+      document.getElementById('startStatus').textContent.trim(),
+    null,
+    { timeout: 20000 },
+  );
+}
+
+(async () => {
+  const site = await launch(['--autoplay-policy=no-user-gesture-required']);
+  const problems = [];
+  try {
+    for (const locale of ['ja-JP', 'en-US']) {
+      const { page, logs, context } = await site.open(PAGE, { locale, stubs: WORKER_STUBS });
+      await page.click('#sampleBtn');
+      await waitResult(page);
+      if (await page.isHidden('#resultScreen')) {
+        problems.push(`${locale}: 結果が出ない: ${await page.textContent('#startStatus')}`);
+        await context.close();
+        continue;
+      }
+      const bpm = parseFloat(await page.textContent('#bpmText'));
+      if (Math.abs(bpm - 120) > 1) problems.push(`${locale}: BPM が ${bpm}`);
+      const rows = await page.$$eval('#beatRows tr', (r) =>
+        r.map((tr) => tr.children[1].textContent),
+      );
+      if (rows.length !== 39) problems.push(`${locale}: 拍の行が ${rows.length}`);
+      else if (rows[10] !== C.timeTextOf(5.5).replace(/\d$/, '') + rows[10].slice(-1))
+        problems.push(`${locale}: 11 拍目の時刻が ${rows[10]}`);
+      if (!/\((Worker)\)|(Worker)/.test(await page.textContent('#timingsText')))
+        problems.push(
+          `${locale}: Worker で解析していない: ${await page.textContent('#timingsText')}`,
+        );
+
+      /* 位置を移すと、直前の拍と光が合う */
+      await page.evaluate(() => (document.getElementById('player').currentTime = 5.26));
+      await page.waitForTimeout(400);
+      const beatText = (await page.textContent('#beatText')).trim();
+      const expected = locale === 'ja-JP' ? '10 拍目' : 'Beat 10';
+      if (beatText !== expected) problems.push(`${locale}: 拍の表示が「${beatText}」`);
+      if ((await page.$$('#beatRows tr.now')).length !== 1)
+        problems.push(`${locale}: 一覧の今の行が無い`);
+
+      /* 再生すると光が動く */
+      await page.evaluate(() => document.getElementById('player').play());
+      const scales = [];
+      for (let i = 0; i < 6; i++) {
+        await page.waitForTimeout(90);
+        scales.push(await page.$eval('#pulseDot', (d) => d.style.transform));
+      }
+      await page.evaluate(() => document.getElementById('player').pause());
+      if (new Set(scales).size < 2) problems.push(`${locale}: 再生しても光が動かない`);
+
+      /* 全体の帯を押すと移る */
+      const box = await page.locator('#overviewCanvas').boundingBox();
+      await page.mouse.click(box.x + box.width * 0.75, box.y + box.height / 2);
+      await page.waitForTimeout(200);
+      const at = await page.evaluate(() => document.getElementById('player').currentTime);
+      if (Math.abs(at - 15) > 0.5) problems.push(`${locale}: 帯を押した位置へ移らない(${at})`);
+
+      /* 2回目は前の結果を使う */
+      await page.click('#otherBtn');
+      await page.click('#sampleBtn');
+      await waitResult(page);
+      if (await page.isHidden('#cachedText')) problems.push(`${locale}: 前の結果を使っていない`);
+      /* 解析し直すと、前の結果を使わない */
+      await page.click('#reanalyzeBtn');
+      await waitResult(page);
+      await page.waitForTimeout(200);
+      if (!(await page.isHidden('#cachedText'))) problems.push(`${locale}: 解析し直しても前の結果`);
+
+      /* 短すぎる音と壊れたファイル */
+      await page.click('#otherBtn');
+      const short = C.clickTrackOf(120, 2, 44100);
+      await page.setInputFiles('#fileInput', {
+        name: 'short.wav',
+        mimeType: 'audio/wav',
+        buffer: Buffer.from(C.wavOf(short.samples, 44100)),
+      });
+      await waitResult(page);
+      const shortText = await page.textContent('#startStatus');
+      if (!/短すぎ|Too short/.test(shortText))
+        problems.push(`${locale}: 短い音の案内が「${shortText}」`);
+      await page.setInputFiles('#fileInput', {
+        name: 'broken.mp3',
+        mimeType: 'audio/mpeg',
+        buffer: Buffer.from('これは音ではありません'),
+      });
+      await page.waitForFunction(
+        (before) => document.getElementById('startStatus').textContent !== before,
+        shortText,
+        { timeout: 10000 },
+      );
+      const broken = await page.textContent('#startStatus');
+      if (!/壊れて|damaged/.test(broken))
+        problems.push(`${locale}: 壊れたファイルの案内が「${broken}」`);
+
+      if (!logs.some((l) => /解析を終えました\(BPM 12\d\.\d \/ 拍 39 .*\/ Worker\)/.test(l)))
+        problems.push(`${locale}: 解析のログが無い`);
+      if (!logs.some((l) => /前に解析した結果を使いました/.test(l)))
+        problems.push(`${locale}: 前の結果のログが無い`);
+      if (logs.some((l) => /sample\.wav|short\.wav|broken\.mp3/.test(l)))
+        problems.push(`${locale}: ログにファイル名`);
+      const { real } = splitErrors(logs);
+      if (real.length) problems.push(`${locale}: エラー: ` + real.join(' / '));
+      await context.close();
+    }
+
+    /* Worker で部品が読めない時は、画面の側で解析する */
+    {
+      const { page, logs, context } = await site.open(PAGE, { stubs: MAIN_STUBS });
+      await page.click('#sampleBtn');
+      await waitResult(page);
+      const timings = await page.textContent('#timingsText');
+      if (!/画面の側/.test(timings))
+        problems.push(
+          `画面の側で解析していない: ${timings} ${await page.textContent('#startStatus')}`,
+        );
+      if (!logs.some((l) => /^warning .*画面の側で解析します/.test(l)))
+        problems.push('画面の側に切り替えた警告が無い');
+      const { real } = splitErrors(logs);
+      if (real.length) problems.push('画面の側: エラー: ' + real.join(' / '));
+      await context.close();
+    }
+
+    /* どちらも読めない時は、案内を出して止まる */
+    {
+      const { page, logs, context } = await site.open(PAGE);
+      await page.click('#sampleBtn');
+      await waitResult(page);
+      const text = await page.textContent('#startStatus');
+      if (!/ネットにつながって/.test(text)) problems.push(`部品が無い時の案内が「${text}」`);
+      if (!logs.some((l) => /^warning .*Essentia\.js\)を読み込めませんでした/.test(l)))
+        problems.push('部品が無い時の警告が無い');
+      await context.close();
+    }
+  } finally {
+    await site.close();
+  }
+  process.exit(report('ビート解析', problems) ? 0 : 1);
+})();

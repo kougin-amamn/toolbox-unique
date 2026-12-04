@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>ビート解析 | 曲の拍を見つけて見える化する</title>
+    <meta
+      name="description"
+      content="手持ちの曲を読み込むと、拍(ビート)の時刻とテンポを解析し、再生に合わせて拍を光で見せます。波形の上の拍の位置、テンポの変化、拍の時刻の一覧も見られます。音はブラウザの中だけで処理します。"
+    />
+    <meta property="og:title" content="ビート解析 | 曲の拍を見つけて見える化する" />
+    <meta
+      property="og:description"
+      content="手持ちの曲を読み込むと、拍(ビート)の時刻とテンポを解析し、再生に合わせて拍を光で見せます。波形の上の拍の位置、テンポの変化、拍の時刻の一覧も見られます。音はブラウザの中だけで処理します。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:image" content="../../og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./app-icon-beat-analyzer.svg" />
+    <link rel="stylesheet" href="../../common/site.css" />
+    <link rel="stylesheet" href="../../common/tool.css" />
+    <link rel="stylesheet" href="./beat-analyzer.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "ビート解析",
+        "alternateName": ["Beat Analyzer"],
+        "description": "手持ちの曲を読み込むと、拍(ビート)の時刻とテンポを解析し、再生に合わせて拍を光で見せます。波形の上の拍の位置、テンポの変化、拍の時刻の一覧も見られます。音はブラウザの中だけで処理します。",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any (Webブラウザ)",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "JPY"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-bar">
+      <img src="./app-icon-beat-analyzer.svg" alt="" />
+      <h1 style="margin: 0; font: inherit; flex: 1">ビート解析</h1>
+    </header>
+    <main class="content">
+      <div class="app">
+        <section class="screen" id="startScreen">
+          <h2 class="screen-title">曲の拍を、見える形に</h2>
+          <p class="lead">
+            曲を読み込むと、拍(ビート)の時刻とテンポを先に全部解析し、再生に合わせて拍を光で見せます。
+          </p>
+          <label class="pill primary file-button" id="fileLabel">
+            音源を選ぶ
+            <input id="fileInput" type="file" accept="audio/*" />
+          </label>
+          <button class="chip" id="sampleBtn" type="button">
+            試しの音(120 BPM のクリック 20 秒)
+          </button>
+          <p class="status" id="startStatus" role="status"></p>
+          <p class="note">
+            音は端末の外に送りません。解析の部品(Essentia.js)はネットから読みます。
+          </p>
+        </section>
+
+        <section class="screen" id="workScreen" hidden>
+          <div class="spinner" aria-hidden="true"></div>
+          <p class="status" id="workStatus" role="status"></p>
+          <button class="pill" id="cancelBtn" type="button">取り消す</button>
+        </section>
+
+        <section class="screen" id="resultScreen" hidden>
+          <div class="pulse" aria-hidden="true"><div class="pulse-dot" id="pulseDot"></div></div>
+          <p class="beat-text" id="beatText" aria-live="off">再生すると拍が光ります</p>
+          <audio id="player" controls preload="auto"></audio>
+          <dl class="stats">
+            <div>
+              <dt>テンポ</dt>
+              <dd id="bpmText"></dd>
+            </div>
+            <div>
+              <dt>信頼度</dt>
+              <dd id="confidenceText"></dd>
+            </div>
+            <div>
+              <dt>拍の数</dt>
+              <dd id="countText"></dd>
+            </div>
+            <div>
+              <dt>長さ</dt>
+              <dd id="durationText"></dd>
+            </div>
+          </dl>
+          <p class="note" id="cachedText" hidden>前に解析した結果を使いました。</p>
+          <p class="note">
+            信頼度は確率ではない目安です。倍や半分のテンポに取り違えることがあります。拍子と小節の頭は出しません。
+          </p>
+
+          <section class="panel">
+            <h3 class="panel-title">波形と拍</h3>
+            <canvas
+              class="wave"
+              id="zoomCanvas"
+              aria-label="再生の位置の前後 6 秒の波形と拍"
+            ></canvas>
+            <canvas
+              class="wave overview"
+              id="overviewCanvas"
+              aria-label="全体の波形と拍。押すとその位置へ移ります"
+            ></canvas>
+            <p class="sub">下の帯を押すと、その位置へ移ります。</p>
+          </section>
+
+          <section class="panel">
+            <h3 class="panel-title">テンポの変化</h3>
+            <canvas class="wave" id="tempoCanvas" aria-label="拍ごとのテンポの変化"></canvas>
+            <p class="sub" id="tempoText"></p>
+          </section>
+
+          <details class="panel" id="listPanel">
+            <summary class="panel-title">拍の時刻の一覧</summary>
+            <div class="table-wrap">
+              <table class="beats">
+                <thead>
+                  <tr>
+                    <th>番号</th>
+                    <th>時刻</th>
+                    <th>間隔</th>
+                    <th>テンポ</th>
+                  </tr>
+                </thead>
+                <tbody id="beatRows"></tbody>
+              </table>
+            </div>
+          </details>
+
+          <p class="timings" id="timingsText"></p>
+          <div class="actions">
+            <button class="pill" id="reanalyzeBtn" type="button">解析し直す</button>
+            <button class="pill" id="otherBtn" type="button">別の音源</button>
+          </div>
+        </section>
+
+        <p class="note license">
+          解析に
+          <a href="https://github.com/MTG/essentia.js" target="_blank" rel="noopener"
+            >Essentia.js</a
+          >
+          0.1.3(AGPL-3.0)を使っています。このツールのソースは
+          <a
+            href="https://github.com/kougin-amamn/toolbox-unique/tree/main/tools/beat-analyzer"
+            target="_blank"
+            rel="noopener"
+            >GitHub</a
+          >
+          にあります。
+        </p>
+      </div>
+    </main>
+    <script src="../../common/log.js"></script>
+    <script src="../../common/env.js"></script>
+    <script src="../../common/site.js"></script>
+    <script src="../../common/tool-kit.js"></script>
+    <script>
+      (window.ToolKit && window.ToolKit.media) ||
+        document.body.insertAdjacentHTML(
+          'afterbegin',
+          '<p style="margin:16px;padding:12px 14px;border-radius:12px;background:#fdecec;color:#c93a3a;font:14px/1.6 sans-serif">共通ファイル(common/)を読み込めませんでした。https で配信したページ(または http://127.0.0.1 のローカルサーバー)で開いてください。</p>',
+        );
+    </script>
+    <script src="./beat-analyzer-core.js"></script>
+    <script src="./beat-analyzer.js"></script>
+  </body>
+</html>

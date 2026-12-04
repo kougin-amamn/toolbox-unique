@@ -1,5 +1,6 @@
 [
   {"cat": "invisible", "slug": "flicker-checker", "tags": ["needs-camera", "needs-https"]},
   {"cat": "experiment", "slug": "handwriting-diagnosis", "tags": []},
-  {"cat": "experiment", "slug": "impressionist", "tags": []}
+  {"cat": "experiment", "slug": "impressionist", "tags": []},
+  {"cat": "invisible", "slug": "beat-analyzer", "tags": ["needs-internet", "needs-https"]}
 ]
