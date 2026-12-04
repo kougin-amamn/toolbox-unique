@@ -1,4 +1,4 @@
-/* ビート解析の画面の動き。音源を 44.1kHz・モノラルにして Worker(だめなら画面の側)の Essentia.js で拍を解析し、
+/* ビート解析の画面の動き。音源を 44.1kHz・モノラルにして Worker(だめなら画面の側)で拍を解析し、
    IndexedDB に結果を覚え、再生に合わせて拍の光・波形・テンポの変化・拍の一覧を出す。
    計算は BeatCore(beat-analyzer-core.js)。共通の log・ToolKit・I18n を使う */
 (function () {
@@ -7,23 +7,16 @@
     return document.getElementById(id);
   };
   var C = window.BeatCore;
-  var BASE = 'https://cdn.jsdelivr.net/npm/essentia.js@' + C.ESSENTIA_VERSION + '/dist/';
   var MIN_SECONDS = 5,
     MAX_SECONDS = 600,
     MAX_BYTES = 300 * 1024 * 1024,
     SILENT_RMS = 0.001,
     PEAK_STEP = 0.005, // 波形の山は 5 ミリ秒ごと
     ZOOM_SECONDS = 6;
-  var LEVELS = {
-    'very-low': 'とても低い',
-    low: '低い',
-    good: '良い',
-    excellent: 'とても良い',
-  };
+  var LEVELS = { low: '低い', medium: '中くらい', high: '高い' };
 
   var run = 0,
     worker = null,
-    mainEssentia = null,
     busyOnMain = false,
     current = null,
     lastFile = null,
@@ -210,15 +203,15 @@
           return finish(my, file, loaded, saved, null);
         }
         return analyze(my, loaded.samples).then(function (result) {
-          if (my !== run) return;
+          if (my !== run || !result) return;
+          if (result.beats.length < 2) throw { expected: '拍を見つけられませんでした。' };
           var record = {
             key: key,
             bpm: result.bpm,
-            confidence: result.confidence,
+            clarity: result.clarity,
             beats: result.beats,
-            estimates: result.estimates,
             duration: loaded.duration,
-            analyzer: 'essentia.js ' + C.ESSENTIA_VERSION + ' RhythmExtractor2013 multifeature',
+            analyzer: 'own ' + C.ANALYZER_VERSION,
             savedAt: new Date().toISOString(),
           };
           log.info(
@@ -226,12 +219,10 @@
               result.bpm.toFixed(1) +
               ' / 拍 ' +
               result.beats.length +
-              ' / 信頼度 ' +
-              result.confidence.toFixed(2) +
+              ' / はっきりさ ' +
+              result.clarity.toFixed(2) +
               ' / 読み込み ' +
               loaded.loadMs +
-              'ms / 準備 ' +
-              result.readyMs +
               'ms / 解析 ' +
               result.ms +
               'ms / ' +
@@ -249,24 +240,18 @@
           log.warn('解析できませんでした(' + log.format(e.expected, e.vars) + ')', e.error);
           return fail(e.expected, e.vars);
         }
-        if (e && e.loadFailed) {
-          log.warn('解析の部品(Essentia.js)を読み込めませんでした', e.error);
-          return fail(
-            '解析の部品(Essentia.js)を読み込めませんでした。ネットにつながっているか確かめてください。',
-          );
-        }
         log.error('解析でエラーが発生しました', e);
         fail('解析でエラーが発生しました。別の音源で試してください。');
       });
   }
 
-  /* ---- 解析: Worker で。部品が読めない時は画面の側で ---- */
+  /* ---- 解析: Worker で。Worker が使えない時は画面の側で ---- */
 
   function analyze(my, samples) {
-    setWork('解析の部品を準備しています…');
+    setWork('解析しています…');
     return analyzeInWorker(samples).catch(function (e) {
-      if (my !== run || !e || !e.loadFailed) throw e;
-      log.warn('Worker で解析の部品を使えなかったので、画面の側で解析します', e.error);
+      if (my !== run || !e || !e.unavailable) throw e;
+      log.warn('Worker を使えなかったので、画面の側で解析します', e.error);
       return analyzeOnMain(my, samples);
     });
   }
@@ -278,92 +263,55 @@
 
   function analyzeInWorker(samples) {
     return new Promise(function (resolve, reject) {
-      var readyMs = 0;
+      var ready = false;
       stopWorker();
       try {
         worker = new Worker('./beat-analyzer-worker.js');
       } catch (e) {
-        return reject({ loadFailed: true, error: e });
+        return reject({ unavailable: true, error: e });
       }
       var mine = worker;
       worker.onerror = function (e) {
         e.preventDefault();
         if (mine === worker) stopWorker();
-        reject({ loadFailed: !readyMs, error: e.message || e });
+        reject(ready ? new Error(e.message) : { unavailable: true, error: e.message });
       };
       worker.onmessage = function (event) {
         var message = event.data;
         if (message.type === 'ready') {
-          readyMs = message.ms || 1;
-          setWork('解析しています…');
-          worker.postMessage({ type: 'analyze', samples: samples }, [samples.buffer]);
+          ready = true;
+          worker.postMessage({ samples: samples }, [samples.buffer]);
         } else if (message.type === 'result') {
-          message.readyMs = readyMs;
           message.where = 'worker';
           stopWorker();
           resolve(message);
         } else if (message.type === 'error') {
           stopWorker();
-          reject(
-            message.reason === 'load'
-              ? { loadFailed: true, error: message.message }
-              : new Error(message.message),
-          );
+          reject(new Error(message.message));
         }
       };
-      worker.postMessage({ type: 'load' });
-    });
-  }
-
-  function scriptOf(src) {
-    return new Promise(function (resolve, reject) {
-      var el = document.createElement('script');
-      el.src = src;
-      el.onload = resolve;
-      el.onerror = function () {
-        reject(new Error(src));
-      };
-      document.head.appendChild(el);
     });
   }
 
   function analyzeOnMain(my, samples) {
-    var started = performance.now();
-    var ready = mainEssentia
-      ? Promise.resolve(mainEssentia)
-      : scriptOf(BASE + 'essentia-wasm.web.js')
-          .then(function () {
-            return scriptOf(BASE + 'essentia.js-core.js');
-          })
-          .then(function () {
-            return C.essentiaOf(window.EssentiaWASM, window.Essentia);
-          })
-          .catch(function (e) {
-            throw { loadFailed: true, error: e };
-          });
-    return ready.then(function (essentia) {
-      mainEssentia = essentia;
-      var readyMs = Math.round(performance.now() - started);
-      if (my !== run) return null;
-      $('cancelBtn').hidden = true; // 画面の側の解析は止められない
-      setWork('解析しています…(終わるまで画面が止まることがあります)');
-      return new Promise(function (resolve, reject) {
-        setTimeout(function () {
-          var at = performance.now();
-          busyOnMain = true;
-          try {
-            var result = C.rhythmOf(essentia, samples);
-            result.ms = Math.round(performance.now() - at);
-            result.readyMs = readyMs;
-            result.where = 'main';
-            resolve(result);
-          } catch (e) {
-            reject(e);
-          } finally {
-            busyOnMain = false;
-          }
-        }, 60); // 文を描いてから止まる
-      });
+    $('cancelBtn').hidden = true; // 画面の側の解析は止められない
+    setWork('解析しています…(終わるまで画面が止まることがあります)');
+    return new Promise(function (resolve, reject) {
+      setTimeout(function () {
+        if (my !== run) return resolve(null);
+        var at = performance.now();
+        busyOnMain = true;
+        try {
+          var result = C.rhythmOf(samples);
+          result.ms = Math.round(performance.now() - at);
+          result.where = 'main';
+          resolve(result);
+        } catch (e) {
+          reject(e);
+        } finally {
+          busyOnMain = false;
+        }
+      }, 60); // 文を描いてから止まる
     });
   }
 
@@ -383,18 +331,14 @@
     audioUrl = URL.createObjectURL(file);
     $('player').src = audioUrl;
     $('bpmText').textContent = record.bpm.toFixed(1) + ' BPM';
-    $('confidenceText').textContent =
-      record.confidence.toFixed(2) +
-      '(' +
-      say(LEVELS[C.confidenceLevelOf(record.confidence)]) +
-      ')';
+    $('clarityText').textContent =
+      record.clarity.toFixed(2) + '(' + say(LEVELS[C.clarityLevelOf(record.clarity)]) + ')';
     $('countText').textContent = String(record.beats.length);
     $('durationText').textContent = C.timeTextOf(loaded.duration).replace(/\.\d+$/, '');
     $('cachedText').hidden = !!result;
     $('timingsText').textContent = result
-      ? say('読み込み {読み込み}ms / 部品の準備 {準備}ms / 解析 {解析}ms({場所})', {
+      ? say('読み込み {読み込み}ms / 解析 {解析}ms({場所})', {
           読み込み: loaded.loadMs,
-          準備: result.readyMs,
           解析: result.ms,
           場所: say(result.where === 'worker' ? 'Worker' : '画面の側'),
         })

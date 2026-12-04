@@ -58,9 +58,7 @@
             試しの音(120 BPM のクリック 20 秒)
           </button>
           <p class="status" id="startStatus" role="status"></p>
-          <p class="note">
-            音は端末の外に送りません。解析の部品(Essentia.js)はネットから読みます。
-          </p>
+          <p class="note">音は端末の外に送りません。解析はすべてこの端末の中で行います。</p>
         </section>
 
         <section class="screen" id="workScreen" hidden>
@@ -79,8 +77,8 @@
               <dd id="bpmText"></dd>
             </div>
             <div>
-              <dt>信頼度</dt>
-              <dd id="confidenceText"></dd>
+              <dt>はっきりさ</dt>
+              <dd id="clarityText"></dd>
             </div>
             <div>
               <dt>拍の数</dt>
@@ -93,7 +91,7 @@
           </dl>
           <p class="note" id="cachedText" hidden>前に解析した結果を使いました。</p>
           <p class="note">
-            信頼度は確率ではない目安です。倍や半分のテンポに取り違えることがあります。拍子と小節の頭は出しません。
+            はっきりさは、拍の周期がどれだけはっきりしているかの目安(0〜1)で、確率ではありません。倍や半分のテンポに取り違えることがあります。拍子と小節の頭は出しません。
           </p>
 
           <section class="panel">
@@ -140,21 +138,6 @@
             <button class="pill" id="otherBtn" type="button">別の音源</button>
           </div>
         </section>
-
-        <p class="note license">
-          解析に
-          <a href="https://github.com/MTG/essentia.js" target="_blank" rel="noopener"
-            >Essentia.js</a
-          >
-          0.1.3(AGPL-3.0)を使っています。このツールのソースは
-          <a
-            href="https://github.com/kougin-amamn/toolbox-unique/tree/main/tools/beat-analyzer"
-            target="_blank"
-            rel="noopener"
-            >GitHub</a
-          >
-          にあります。
-        </p>
       </div>
     </main>
     <script src="../../common/log.js"></script>

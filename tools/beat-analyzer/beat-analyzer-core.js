@@ -1,12 +1,21 @@
 /* ビート解析の計算(DOM を使わない)。画面・Worker・Node の試験から使う。
-   拍の添字と位相、局所テンポ、波形の山、試しの音、WAV、信頼度の区切り、Essentia の呼び出し */
+   拍の解析(スペクトル差分の立ち上がり → 自己相関のテンポ → 動的計画法の拍)、拍の添字と位相、局所テンポ、
+   波形の山、試しの音、WAV、はっきりさの区切り */
 (function (root) {
   'use strict';
 
-  var ESSENTIA_VERSION = '0.1.3';
-  var SAMPLE_RATE = 44100; // RhythmExtractor2013 が求める標本化周波数
+  var ANALYZER_VERSION = 1; // 解析の中身を変えたら上げる(前の結果を使わなくなる)
+  var SAMPLE_RATE = 44100; // 読み込んだ音の標本化周波数
   var MIN_TEMPO = 40,
     MAX_TEMPO = 208;
+  var RATE = 22050, // 解析は半分の標本化周波数で行う(拍に要る帯域は足り、計算は半分)
+    WINDOW = 1024,
+    HOP = 220, // 約 10 ミリ秒
+    FPS = RATE / HOP,
+    PRIOR_TEMPO = 120, // テンポの選び方の好み(この辺りを選びやすい)
+    PRIOR_OCTAVES = 1,
+    TIGHTNESS = 100, // 拍の間隔がテンポからずれるのをどれだけ嫌うか
+    FLAT = 0.05; // 立ち上がりがこれより小さい時は、変化が無いとみなす(持続する正弦波で 0.02、小さなクリックで 0.2)
 
   /* 直前の拍の添字(二分探索)。最初の拍より前は -1 */
   function beatIndexOf(beats, time) {
@@ -113,23 +122,21 @@
     return buffer;
   }
 
-  /* Essentia の BeatTrackerMultiFeature の説明にある区切り */
-  function confidenceLevelOf(value) {
-    if (!(value >= 1)) return 'very-low';
-    if (value <= 1.5) return 'low';
-    if (value <= 3.5) return 'good';
-    return 'excellent';
+  /* はっきりさ(clarityOf。0〜1)の区切り。試しの音・合成のドラムで 0.8 以上、白色雑音で 0.3 だったことから
+     決めた目安(実際の曲ではまだ確かめていない) */
+  var CLARITY_LEVELS = [
+    [0.4, 'low'],
+    [0.7, 'medium'],
+  ];
+  function clarityLevelOf(value) {
+    for (var i = 0; i < CLARITY_LEVELS.length; i++)
+      if (!(value >= CLARITY_LEVELS[i][0])) return CLARITY_LEVELS[i][1];
+    return 'high';
   }
 
   /* キャッシュの鍵。解析器か設定が変われば、別の鍵になる */
   function cacheKeyOf(hash) {
-    return [
-      hash,
-      'essentia-' + ESSENTIA_VERSION,
-      'RhythmExtractor2013',
-      'multifeature',
-      MIN_TEMPO + '-' + MAX_TEMPO,
-    ].join(':');
+    return [hash, 'own-' + ANALYZER_VERSION, MIN_TEMPO + '-' + MAX_TEMPO].join(':');
   }
 
   /* 秒を「分:秒.ミリ秒」に */
@@ -139,43 +146,285 @@
     return minutes + ':' + (rest < 10 ? '0' : '') + rest.toFixed(3);
   }
 
-  /* Essentia の読み込み結果(関数・Promise・名前空間のどれでも)から、インスタンスを作る */
-  function essentiaOf(wasm, core) {
-    var Essentia = core && (core.Essentia || core.default || core);
-    if (wasm && wasm.EssentiaWASM) wasm = wasm.EssentiaWASM;
-    if (typeof Essentia !== 'function' || !wasm)
-      return Promise.reject(new Error('Essentia が無い'));
-    var made = typeof wasm === 'function' ? wasm() : wasm;
-    if (made && typeof made.then === 'function' && typeof wasm === 'function')
-      return made.then(function (module) {
-        return new Essentia(module);
-      });
-    return Promise.resolve(new Essentia(made));
+  /* ---- 拍の解析 ---- */
+
+  /* 44.1kHz を 22.05kHz に(隣と混ぜてから1つおきに取り、折り返しを少し抑える) */
+  function halfOf(samples) {
+    var out = new Float32Array(Math.floor(samples.length / 2));
+    for (var i = 0; i < out.length; i++) {
+      var j = 2 * i;
+      out[i] =
+        0.25 * (j > 0 ? samples[j - 1] : 0) + 0.5 * samples[j] + 0.25 * (samples[j + 1] || 0);
+    }
+    return out;
   }
 
-  /* 44.1kHz・モノラルの信号の拍を解析する(仕様書のとおり multifeature・40〜208 BPM) */
-  function rhythmOf(essentia, samples) {
-    var vector = essentia.arrayToVector(samples),
-      result = null;
-    try {
-      result = essentia.RhythmExtractor2013(vector, MAX_TEMPO, 'multifeature', MIN_TEMPO);
-      return {
-        bpm: result.bpm,
-        confidence: result.confidence,
-        beats: Array.prototype.slice.call(essentia.vectorToArray(result.ticks)),
-        estimates: Array.prototype.slice.call(essentia.vectorToArray(result.estimates)),
-      };
-    } finally {
-      [vector]
-        .concat(result ? [result.ticks, result.estimates, result.bpmIntervals] : [])
-        .forEach(function (v) {
-          if (v && typeof v.delete === 'function') v.delete();
-        });
+  /* 基数 2 の FFT(re・im をその場で書き換える)。回転の値は表から引く */
+  function transformerOf(size) {
+    var cos = new Float64Array(size / 2),
+      sin = new Float64Array(size / 2);
+    for (var k = 0; k < size / 2; k++) {
+      cos[k] = Math.cos((2 * Math.PI * k) / size);
+      sin[k] = -Math.sin((2 * Math.PI * k) / size);
     }
+    return function (re, im) {
+      for (var i = 1, j = 0; i < size; i++) {
+        var bit = size >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) {
+          var t = re[i];
+          re[i] = re[j];
+          re[j] = t;
+          t = im[i];
+          im[i] = im[j];
+          im[j] = t;
+        }
+      }
+      for (var length = 2; length <= size; length <<= 1) {
+        var half = length >> 1,
+          stride = size / length;
+        for (var start = 0; start < size; start += length)
+          for (var m = 0; m < half; m++) {
+            var a = start + m,
+              b = a + half,
+              wr = cos[m * stride],
+              wi = sin[m * stride],
+              tr = wr * re[b] - wi * im[b],
+              ti = wr * im[b] + wi * re[b];
+            re[b] = re[a] - tr;
+            im[b] = im[a] - ti;
+            re[a] += tr;
+            im[a] += ti;
+          }
+      }
+    };
+  }
+
+  /* 帯域の区切り(30Hz〜8kHz を 1 オクターブに 3 つ)。低い音(バスドラム)と高い音(スネア・ハイハット)が
+     同じくらいに効くよう、帯域ごとに差分を取る */
+  function bandEdgesOf() {
+    var edges = [],
+      last = 0;
+    for (var f = 30; f < 8000; f *= Math.pow(2, 1 / 3)) {
+      var bin = Math.max(1, Math.round((f / RATE) * WINDOW));
+      if (bin > last) edges.push((last = bin));
+    }
+    edges.push(Math.round((8000 / RATE) * WINDOW));
+    return edges;
+  }
+
+  /* 立ち上がりの強さ(フレームごと)。帯域ごとの振幅を対数で縮め、増えた分だけを足す(スペクトル差分)。
+     ゆっくりした変化は、前後 0.5 秒の平均を引いて除く。値は二乗平均の平方根で割ってそろえる */
+  function onsetEnvelopeOf(samples) {
+    var x = halfOf(samples),
+      frames = x.length >= WINDOW ? Math.floor((x.length - WINDOW) / HOP) + 1 : 0,
+      edges = bandEdgesOf(),
+      bands = edges.length - 1,
+      transform = transformerOf(WINDOW),
+      hann = new Float32Array(WINDOW),
+      re = new Float64Array(WINDOW),
+      im = new Float64Array(WINDOW),
+      previous = new Float32Array(bands),
+      flux = new Float32Array(frames),
+      scale = 1000 / (WINDOW / 4); // 振幅 1 の正弦波が 1000 になる
+    for (var i = 0; i < WINDOW; i++) hann[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / WINDOW);
+    for (var f = 0; f < frames; f++) {
+      var offset = f * HOP;
+      for (i = 0; i < WINDOW; i++) {
+        re[i] = x[offset + i] * hann[i];
+        im[i] = 0;
+      }
+      transform(re, im);
+      var sum = 0;
+      for (var band = 0; band < bands; band++) {
+        var energy = 0;
+        for (var b = edges[band]; b < edges[band + 1]; b++) energy += re[b] * re[b] + im[b] * im[b];
+        var level = Math.log(1 + scale * Math.sqrt(energy / (edges[band + 1] - edges[band])));
+        if (f > 0 && level > previous[band]) sum += level - previous[band];
+        previous[band] = level;
+      }
+      flux[f] = sum;
+    }
+    var reach = Math.round(FPS / 2),
+      prefix = new Float64Array(frames + 1),
+      values = new Float32Array(frames);
+    for (f = 0; f < frames; f++) prefix[f + 1] = prefix[f] + flux[f];
+    var square = 0;
+    for (f = 0; f < frames; f++) {
+      var low = Math.max(0, f - reach),
+        high = Math.min(frames, f + reach + 1),
+        v = flux[f] - (prefix[high] - prefix[low]) / (high - low);
+      values[f] = v > 0 ? v : 0;
+      square += values[f] * values[f];
+    }
+    var deviation = frames ? Math.sqrt(square / frames) : 0;
+    for (f = 0; f < frames; f++) values[f] = deviation > FLAT ? values[f] / deviation : 0;
+    return values;
+  }
+
+  /* フレームの番号を秒に。差分は音が窓に入り始めたフレームで強く出るので、窓の頭から 0.7 の位置を拍の時刻とする
+     (クリックと合成のドラムで、ずれが 2 ミリ秒ほどになる位置) */
+  var FRAME_OFFSET = WINDOW * 0.7;
+  function timeOfFrame(f) {
+    return (f * HOP + FRAME_OFFSET) / RATE;
+  }
+
+  /* 立ち上がりの自己相関で、拍の周期(フレーム)を選ぶ。120 BPM 付近を選びやすくする重みを掛け、
+     倍の速さにも同じくらいの周期がある時は、速い方を拍とする */
+  function tempoOf(envelope) {
+    var n = envelope.length,
+      shortest = Math.floor((FPS * 60) / MAX_TEMPO),
+      longest = Math.ceil((FPS * 60) / MIN_TEMPO);
+    if (n <= longest * 2) return null;
+    var correlation = new Float64Array(longest + 2);
+    for (var lag = 0; lag <= longest + 1; lag++) {
+      var sum = 0;
+      for (var t = lag; t < n; t++) sum += envelope[t] * envelope[t - lag];
+      correlation[lag] = sum / (n - lag);
+    }
+    var best = -1,
+      bestScore = 0;
+    for (lag = shortest; lag <= longest; lag++) {
+      var octaves = Math.log2((FPS * 60) / lag / PRIOR_TEMPO) / PRIOR_OCTAVES,
+        score = correlation[lag] * Math.exp(-0.5 * octaves * octaves);
+      if (score > bestScore) {
+        bestScore = score;
+        best = lag;
+      }
+    }
+    if (best < 0 || !(correlation[0] > 0)) return null;
+    var halfLag = Math.round(best / 2);
+    for (var d = -1; d <= 1; d++) {
+      var candidate = halfLag + d;
+      if (candidate >= shortest && correlation[candidate] >= 0.8 * correlation[best]) {
+        best = candidate;
+        break;
+      }
+    }
+    /* 前後の値に放物線を当てて、周期を小数まで求める */
+    var a = correlation[best - 1],
+      b = correlation[best],
+      c = correlation[best + 1],
+      bend = a - 2 * b + c,
+      period = best + (bend < 0 ? (0.5 * (a - c)) / bend : 0);
+    return { period: period, bpm: (FPS * 60) / period, strength: b / correlation[0] };
+  }
+
+  /* 拍のフレーム(動的計画法。Ellis 2007 の考え方)。各フレームの点 = 立ち上がり + 前の拍までの点 −
+     間隔が周期からずれた罰。最後の拍を選び、たどって戻る。最初と最後の弱い拍は落とす */
+  function beatFramesOf(envelope, period) {
+    var n = envelope.length,
+      nearest = Math.max(1, Math.round(period / 2)),
+      farthest = Math.round(period * 2),
+      penalty = new Float64Array(farthest + 1),
+      score = new Float64Array(n),
+      back = new Int32Array(n);
+    for (var d = nearest; d <= farthest; d++) {
+      var r = Math.log(d / period);
+      penalty[d] = TIGHTNESS * r * r;
+    }
+    for (var t = 0; t < n; t++) {
+      var best = 0,
+        from = -1;
+      for (d = nearest; d <= farthest && d <= t; d++) {
+        var v = score[t - d] - penalty[d];
+        if (v > best) {
+          best = v;
+          from = t - d;
+        }
+      }
+      score[t] = envelope[t] + best;
+      back[t] = from;
+    }
+    /* 最後の拍: 点の山のうち、山の中央値の半分を超える最後の物 */
+    var peaks = [];
+    for (t = 1; t < n - 1; t++)
+      if (score[t] > score[t - 1] && score[t] >= score[t + 1]) peaks.push(t);
+    if (!peaks.length) return [];
+    var values = peaks
+        .map(function (p) {
+          return score[p];
+        })
+        .sort(function (x, y) {
+          return x - y;
+        }),
+      threshold = 0.5 * values[values.length >> 1],
+      last = peaks[peaks.length - 1];
+    for (var i = peaks.length - 1; i >= 0; i--)
+      if (score[peaks[i]] > threshold) {
+        last = peaks[i];
+        break;
+      }
+    var frames = [];
+    for (t = last; t >= 0; t = back[t]) frames.unshift(t);
+    /* 最初と最後の、立ち上がりの弱い拍を落とす(曲の前後の無音で、周期だけで置いた拍) */
+    var square = 0;
+    frames.forEach(function (f) {
+      square += envelope[f] * envelope[f];
+    });
+    var weak = 0.5 * Math.sqrt(square / frames.length);
+    while (frames.length && envelope[frames[0]] < weak) frames.shift();
+    while (frames.length && envelope[frames[frames.length - 1]] < weak) frames.pop();
+    return frames;
+  }
+
+  /* はっきりさ: 6 秒ずつ(3 秒ずらし)の区間で、その区間の拍の間隔での立ち上がりの自己相関を、ずらさない時の値で
+     割り、区間で平均する(0〜1)。テンポが動く曲でも、区間の中ではほぼ一定とみなせる */
+  function clarityOf(envelope, frames) {
+    var size = Math.round(FPS * 6),
+      step = Math.round(FPS * 3),
+      sum = 0,
+      count = 0;
+    for (var start = 0; start + size <= envelope.length; start += step) {
+      var inside = frames.filter(function (f) {
+        return f >= start && f < start + size;
+      });
+      if (inside.length < 3) continue;
+      var spans = inside
+        .slice(1)
+        .map(function (f, i) {
+          return f - inside[i];
+        })
+        .sort(function (a, b) {
+          return a - b;
+        });
+      var lag = spans[spans.length >> 1],
+        zero = 0,
+        best = 0;
+      for (var t = start; t < start + size; t++) zero += envelope[t] * envelope[t];
+      for (var d = lag - 1; d <= lag + 1; d++) {
+        var shifted = 0;
+        for (t = start + d; t < start + size; t++) shifted += envelope[t] * envelope[t - d];
+        best = Math.max(best, (shifted * size) / (size - d));
+      }
+      if (zero > 0) {
+        sum += Math.min(1, best / zero);
+        count++;
+      }
+    }
+    return count ? sum / count : 0;
+  }
+
+  /* 44.1kHz・モノラルの信号の拍。bpm は最初から最後の拍までの平均の間隔から(フレームの刻みより細かく出る)。
+     clarity(はっきりさ)は拍の周期がどれだけはっきりしているか(0〜1。確率ではない) */
+  function rhythmOf(samples) {
+    var envelope = onsetEnvelopeOf(samples),
+      tempo = tempoOf(envelope);
+    if (!tempo) return { bpm: 0, clarity: 0, beats: [] };
+    var frames = beatFramesOf(envelope, tempo.period),
+      beats = frames.map(timeOfFrame),
+      count = beats.length;
+    return {
+      bpm: count > 1 ? (60 * (count - 1)) / (beats[count - 1] - beats[0]) : tempo.bpm,
+      clarity: clarityOf(envelope, frames),
+      beats: beats,
+    };
   }
 
   var api = {
-    ESSENTIA_VERSION: ESSENTIA_VERSION,
+    ANALYZER_VERSION: ANALYZER_VERSION,
+    FPS: FPS,
     SAMPLE_RATE: SAMPLE_RATE,
     MIN_TEMPO: MIN_TEMPO,
     MAX_TEMPO: MAX_TEMPO,
@@ -186,10 +435,13 @@
     rmsOf: rmsOf,
     clickTrackOf: clickTrackOf,
     wavOf: wavOf,
-    confidenceLevelOf: confidenceLevelOf,
+    clarityLevelOf: clarityLevelOf,
+    clarityOf: clarityOf,
     cacheKeyOf: cacheKeyOf,
     timeTextOf: timeTextOf,
-    essentiaOf: essentiaOf,
+    onsetEnvelopeOf: onsetEnvelopeOf,
+    tempoOf: tempoOf,
+    beatFramesOf: beatFramesOf,
     rhythmOf: rhythmOf,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

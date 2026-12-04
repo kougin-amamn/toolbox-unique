@@ -1,4 +1,4 @@
-/* ビート解析の計算の試験(docs/design/beat-analyzer.md の T-01〜T-03) */
+/* ビート解析の計算の試験(docs/design/beat-analyzer.md の T-01〜T-04) */
 const a = require('assert');
 const C = require('../../tools/beat-analyzer/beat-analyzer-core');
 
@@ -19,14 +19,11 @@ const tempos = C.localTemposOf(beats);
 a.strictEqual(tempos[0], null, '最初の拍は null');
 a.ok(Math.abs(tempos[1] - 120) < 1e-9 && Math.abs(tempos[3] - 60 / 0.7) < 1e-9, '間隔から BPM');
 a.deepStrictEqual(
-  [0, 0.99, 1, 1.5, 1.51, 3.5, 3.6, 5.32, NaN].map(C.confidenceLevelOf),
-  ['very-low', 'very-low', 'low', 'low', 'good', 'good', 'excellent', 'excellent', 'very-low'],
-  'Essentia の区切り',
+  [0, 0.39, 0.4, 0.69, 0.7, 1, NaN].map(C.clarityLevelOf),
+  ['low', 'low', 'medium', 'medium', 'high', 'high', 'low'],
+  'はっきりさの区切り',
 );
-a.ok(
-  /multifeature/.test(C.cacheKeyOf('abc')) && /0\.1\.3/.test(C.cacheKeyOf('abc')),
-  '鍵に解析器と設定',
-);
+a.ok(/own-\d+:40-208$/.test(C.cacheKeyOf('abc')), '鍵に解析器と設定');
 a.strictEqual(C.timeTextOf(65.5), '1:05.500', '時刻の書き方');
 
 /* T-03 試しの音・WAV・波形の山 */
@@ -52,52 +49,85 @@ a.deepStrictEqual(
 );
 a.ok(C.rmsOf(new Float32Array(100)) === 0 && C.rmsOf(click.samples) > 0.01, '実効値');
 
-/* Essentia の呼び出し(本物の代わりで、呼び方と後片付けを確かめる) */
-const deleted = [];
-const vector = (data, name) => ({ data, delete: () => deleted.push(name) });
-class Fake {
-  constructor(m) {
-    this.m = m;
-  }
-  arrayToVector(x) {
-    return vector(x, 'signal');
-  }
-  vectorToArray(v) {
-    return v.data;
-  }
-  RhythmExtractor2013(signal, max, method, min) {
-    this.args = [max, method, min];
-    return {
-      bpm: 120,
-      confidence: 4,
-      ticks: vector(new Float32Array([0.5, 1]), 'ticks'),
-      estimates: vector(new Float32Array([120]), 'estimates'),
-      bpmIntervals: vector(new Float32Array([0.5]), 'intervals'),
-    };
+/* T-04 拍の解析。合成した音(クリック・ドラム・テンポが変わる音・雑音)で、70 ミリ秒以内に合った拍の F 値を見る */
+const R = 44100;
+function randomOf(seed) {
+  return () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+}
+function beatsAt(from, to, seconds) {
+  const beats = [];
+  for (let t = 0.5; t < seconds - 0.2; t += 60 / (from + ((to - from) * t) / seconds))
+    beats.push(t);
+  return beats;
+}
+/* 音を足す。kick は下がる低い音、snare と hat は雑音 */
+function hit(x, time, kind, gain) {
+  const start = Math.round(time * R),
+    random = randomOf(start + 7);
+  for (let i = 0; i < R * 0.15 && start + i < x.length; i++) {
+    let v;
+    if (kind === 'kick')
+      v =
+        Math.sin((2 * Math.PI * (50 + 100 * Math.exp(-i / (0.02 * R))) * i) / R) *
+        Math.exp(-i / (0.08 * R));
+    else if (kind === 'snare') v = (random() * 2 - 1) * Math.exp(-i / (0.04 * R)) * 0.7;
+    else v = (random() * 2 - 1) * Math.exp(-i / (0.01 * R)) * 0.4;
+    x[start + i] += gain * v;
   }
 }
-const fake = new Fake();
-const r = C.rhythmOf(fake, new Float32Array(10));
-a.deepStrictEqual(fake.args, [208, 'multifeature', 40], '仕様書の呼び方');
-a.deepStrictEqual(r, { bpm: 120, confidence: 4, beats: [0.5, 1], estimates: [120] }, '結果');
-a.deepStrictEqual(
-  deleted.sort(),
-  ['estimates', 'intervals', 'signal', 'ticks'],
-  '使い終えたベクトルを消す',
-);
-
-(async () => {
-  const fromObject = await C.essentiaOf({ ok: 1 }, { Essentia: Fake });
-  a.deepStrictEqual(fromObject.m, { ok: 1 }, 'UMD 版(物)から作る');
-  const fromFunction = await C.essentiaOf(() => Promise.resolve({ ok: 2 }), Fake);
-  a.deepStrictEqual(fromFunction.m, { ok: 2 }, 'web 版(Promise を返す関数)から作る');
-  const fromSpace = await C.essentiaOf({ EssentiaWASM: { ok: 3 } }, { default: Fake });
-  a.deepStrictEqual(fromSpace.m, { ok: 3 }, '名前空間から作る');
-  await C.essentiaOf(undefined, Fake).then(
-    () => a.fail('無いのに作れた'),
-    () => {},
+function drumsOf(beats, seconds, noise) {
+  const x = new Float32Array(seconds * R),
+    random = randomOf(3);
+  beats.forEach((t, i) => {
+    hit(x, t, 'kick', i % 2 ? 0.5 : 0.8);
+    if (i % 2) hit(x, t, 'snare', 0.5);
+    hit(x, t, 'hat', 0.3);
+    if (i < beats.length - 1) hit(x, (t + beats[i + 1]) / 2, 'hat', 0.25);
+  });
+  if (noise) for (let i = 0; i < x.length; i++) x[i] += noise * (random() * 2 - 1);
+  return x;
+}
+function scoreOf(found, truth) {
+  const used = new Set();
+  let hits = 0;
+  truth.forEach((t) => {
+    const j = found.findIndex((f, k) => !used.has(k) && Math.abs(f - t) <= 0.07);
+    if (j >= 0) (used.add(j), hits++);
+  });
+  const precision = hits / (found.length || 1),
+    recall = hits / truth.length;
+  return precision + recall ? (2 * precision * recall) / (precision + recall) : 0;
+}
+const cases = [
+  ['クリック 60', C.clickTrackOf(60, 30, R).samples, beatsAt(60, 60, 30), 60],
+  ['クリック 120', C.clickTrackOf(120, 30, R).samples, beatsAt(120, 120, 30), 120],
+  ['クリック 180', C.clickTrackOf(180, 30, R).samples, beatsAt(180, 180, 30), 180],
+  ['ドラム 100', drumsOf(beatsAt(100, 100, 30), 30), beatsAt(100, 100, 30), 100],
+  ['ドラム 174', drumsOf(beatsAt(174, 174, 30), 30), beatsAt(174, 174, 30), 174],
+  ['ドラム 120 と雑音', drumsOf(beatsAt(120, 120, 30), 30, 0.1), beatsAt(120, 120, 30), 120],
+  ['ドラム 110→125', drumsOf(beatsAt(110, 125, 40), 40), beatsAt(110, 125, 40), null],
+];
+cases.forEach(([name, samples, truth, bpm]) => {
+  const r = C.rhythmOf(samples);
+  const score = scoreOf(r.beats, truth);
+  a.ok(score >= 0.95, `${name}: F 値 ${score.toFixed(3)}`);
+  if (bpm) a.ok(Math.abs(r.bpm - bpm) < 1, `${name}: BPM ${r.bpm.toFixed(2)}`);
+  a.ok(r.clarity >= 0.7, `${name}: はっきりさ ${r.clarity.toFixed(2)}`);
+  const late = r.beats.map(
+    (t) => t - truth.reduce((m, u) => (Math.abs(u - t) < Math.abs(m - t) ? u : m)),
   );
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
+  const mean = late.reduce((x, y) => x + y, 0) / late.length;
+  a.ok(Math.abs(mean) < 0.01, `${name}: 拍の時刻のずれ ${(mean * 1000).toFixed(1)}ms`);
 });
+const random = randomOf(9);
+const noise = C.rhythmOf(new Float32Array(30 * R).map(() => 0.3 * (random() * 2 - 1)));
+a.strictEqual(
+  C.clarityLevelOf(noise.clarity),
+  'low',
+  `雑音のはっきりさは低い(${noise.clarity.toFixed(2)})`,
+);
+const tone = C.rhythmOf(
+  new Float32Array(10 * R).map((_, i) => 0.3 * Math.sin((2 * Math.PI * 440 * i) / R)),
+);
+a.strictEqual(tone.beats.length, 0, '続く正弦波には拍が無い');
+a.strictEqual(C.rhythmOf(new Float32Array(R)).beats.length, 0, '短すぎると拍が無い');

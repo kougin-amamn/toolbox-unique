@@ -1,21 +1,14 @@
-/* ビート解析の通し試験(docs/design/beat-analyzer.md の T-04)。Essentia.js の代わり(tests/stubs)で、
-   試しの音を Worker で解析し、拍・BPM・再生に合わせた表示・一覧・前の結果の利用・画面の側での解析・
-   短すぎる音と壊れたファイルの案内を、日本語と英語で確かめる。使い方: node tests/scenarios/beat-analyzer.js */
+/* ビート解析の通し試験(docs/design/beat-analyzer.md の T-05)。試しの音を Worker で解析し、拍・BPM・
+   再生に合わせた表示・一覧・前の結果の利用・Worker が無い時の画面の側での解析・短すぎる音・拍の無い音・
+   壊れたファイルの案内・外へ通信しないことを、日本語と英語で確かめる。使い方: node tests/scenarios/beat-analyzer.js */
 const { launch, report, splitErrors } = require('../lib/harness');
 const C = require('../../tools/beat-analyzer/beat-analyzer-core');
 
 const PAGE = 'tools/beat-analyzer/beat-analyzer.html';
-const WORKER_STUBS = {
-  'essentia-wasm.umd.js': 'essentia-wasm-umd.js',
-  'essentia.js-core.umd.js': 'essentia-core.js',
-  'essentia-wasm.web.js': 'essentia-wasm-web.js',
-  'essentia.js-core.js': 'essentia-core.js',
-};
-/* UMD 版だけ読めない時(Worker では使えず、画面の側で解析する) */
-const MAIN_STUBS = {
-  'essentia-wasm.web.js': 'essentia-wasm-web.js',
-  'essentia.js-core.js': 'essentia-core.js',
-};
+
+function wavFile(name, samples) {
+  return { name, mimeType: 'audio/wav', buffer: Buffer.from(C.wavOf(samples, 44100)) };
+}
 
 async function waitResult(page) {
   await page.waitForFunction(
@@ -32,7 +25,11 @@ async function waitResult(page) {
   const problems = [];
   try {
     for (const locale of ['ja-JP', 'en-US']) {
-      const { page, logs, context } = await site.open(PAGE, { locale, stubs: WORKER_STUBS });
+      const { page, logs, context } = await site.open(PAGE, { locale });
+      const outside = [];
+      page.on('request', (r) => {
+        if (!r.url().startsWith(site.base) && !/^(blob|data):/.test(r.url())) outside.push(r.url());
+      });
       await page.click('#sampleBtn');
       await waitResult(page);
       if (await page.isHidden('#resultScreen')) {
@@ -93,11 +90,7 @@ async function waitResult(page) {
       /* 短すぎる音と壊れたファイル */
       await page.click('#otherBtn');
       const short = C.clickTrackOf(120, 2, 44100);
-      await page.setInputFiles('#fileInput', {
-        name: 'short.wav',
-        mimeType: 'audio/wav',
-        buffer: Buffer.from(C.wavOf(short.samples, 44100)),
-      });
+      await page.setInputFiles('#fileInput', wavFile('short.wav', short.samples));
       await waitResult(page);
       const shortText = await page.textContent('#startStatus');
       if (!/短すぎ|Too short/.test(shortText))
@@ -108,7 +101,10 @@ async function waitResult(page) {
         buffer: Buffer.from('これは音ではありません'),
       });
       await page.waitForFunction(
-        (before) => document.getElementById('startStatus').textContent !== before,
+        (before) => {
+          const text = document.getElementById('startStatus').textContent;
+          return text && text !== before;
+        },
         shortText,
         { timeout: 10000 },
       );
@@ -116,20 +112,43 @@ async function waitResult(page) {
       if (!/壊れて|damaged/.test(broken))
         problems.push(`${locale}: 壊れたファイルの案内が「${broken}」`);
 
+      /* 続く正弦波には拍が無い */
+      const tone = new Float32Array(10 * 44100).map(
+        (_, i) => 0.3 * Math.sin((2 * Math.PI * 440 * i) / 44100),
+      );
+      await page.setInputFiles('#fileInput', wavFile('tone.wav', tone));
+      await page.waitForFunction(
+        (before) => {
+          const text = document.getElementById('startStatus').textContent;
+          return text && text !== before;
+        },
+        broken,
+        { timeout: 10000 },
+      );
+      const toneText = await page.textContent('#startStatus');
+      if (!/拍を見つけられ|No beats/.test(toneText))
+        problems.push(`${locale}: 拍の無い音の案内が「${toneText}」`);
+
+      if (outside.length) problems.push(`${locale}: 外への通信がある: ${outside.join(' ')}`);
       if (!logs.some((l) => /解析を終えました\(BPM 12\d\.\d \/ 拍 39 .*\/ Worker\)/.test(l)))
         problems.push(`${locale}: 解析のログが無い`);
       if (!logs.some((l) => /前に解析した結果を使いました/.test(l)))
         problems.push(`${locale}: 前の結果のログが無い`);
-      if (logs.some((l) => /sample\.wav|short\.wav|broken\.mp3/.test(l)))
+      if (logs.some((l) => /sample\.wav|short\.wav|broken\.mp3|tone\.wav/.test(l)))
         problems.push(`${locale}: ログにファイル名`);
       const { real } = splitErrors(logs);
       if (real.length) problems.push(`${locale}: エラー: ` + real.join(' / '));
       await context.close();
     }
 
-    /* Worker で部品が読めない時は、画面の側で解析する */
+    /* Worker が使えない時は、画面の側で解析する */
     {
-      const { page, logs, context } = await site.open(PAGE, { stubs: MAIN_STUBS });
+      const { page, logs, context } = await site.open(PAGE);
+      await page.addInitScript(() => {
+        window.Worker = undefined;
+      });
+      await page.reload();
+      await page.waitForTimeout(300);
       await page.click('#sampleBtn');
       await waitResult(page);
       const timings = await page.textContent('#timingsText');
@@ -141,18 +160,6 @@ async function waitResult(page) {
         problems.push('画面の側に切り替えた警告が無い');
       const { real } = splitErrors(logs);
       if (real.length) problems.push('画面の側: エラー: ' + real.join(' / '));
-      await context.close();
-    }
-
-    /* どちらも読めない時は、案内を出して止まる */
-    {
-      const { page, logs, context } = await site.open(PAGE);
-      await page.click('#sampleBtn');
-      await waitResult(page);
-      const text = await page.textContent('#startStatus');
-      if (!/ネットにつながって/.test(text)) problems.push(`部品が無い時の案内が「${text}」`);
-      if (!logs.some((l) => /^warning .*Essentia\.js\)を読み込めませんでした/.test(l)))
-        problems.push('部品が無い時の警告が無い');
       await context.close();
     }
   } finally {
