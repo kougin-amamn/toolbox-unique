@@ -82,6 +82,24 @@
     return clamp01(m + s * m * (1 - m) + k * (y - m));
   }
 
+  /* 色のある影: 暗い所を青紫(OKLab の色相 約 280°)へ、明るい所を黄橙(約 75°)へ、a・b を少しだけずらす。
+     暗さと明るさは、明るさの分位(25%・50%・75%)から作るなめらかな重み。strength は OKLab での最大のずれ */
+  var SHADOW_DIRECTION = [Math.cos((280 * Math.PI) / 180), Math.sin((280 * Math.PI) / 180)];
+  var LIGHT_DIRECTION = [Math.cos((75 * Math.PI) / 180), Math.sin((75 * Math.PI) / 180)];
+  function smoothstep(edge0, edge1, x) {
+    var t = edge1 > edge0 ? (x - edge0) / (edge1 - edge0) : x >= edge1 ? 1 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return t * t * (3 - 2 * t);
+  }
+  function lightShiftOf(L, quartiles, strength) {
+    var shadow = 1 - smoothstep(quartiles[0], quartiles[1], L),
+      light = smoothstep(quartiles[1], quartiles[2], L);
+    return [
+      strength * (shadow * SHADOW_DIRECTION[0] + light * LIGHT_DIRECTION[0]),
+      strength * (shadow * SHADOW_DIRECTION[1] + light * LIGHT_DIRECTION[1]),
+    ];
+  }
+
   function luminanceOf(r, g, b) {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
@@ -97,6 +115,7 @@
     isInGamut: isInGamut,
     clampChroma: clampChroma,
     toneOf: toneOf,
+    lightShiftOf: lightShiftOf,
     luminanceOf: luminanceOf,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

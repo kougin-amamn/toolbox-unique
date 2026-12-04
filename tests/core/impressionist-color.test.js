@@ -44,3 +44,13 @@ for (let m = 0; m <= 1; m += 0.05) {
   a.ok(v >= previous, 'トーンの曲線は単調');
   previous = v;
 }
+
+/* 色のある影(F07): 暗い所は青紫へ(b が負)、明るい所は黄橙へ(b が正)、中ほどはほぼ動かない。強さ 0 なら動かない */
+const quartiles = [0.3, 0.5, 0.7];
+const dark = C.lightShiftOf(0.1, quartiles, 0.02),
+  bright = C.lightShiftOf(0.95, quartiles, 0.02),
+  middle = C.lightShiftOf(0.5, quartiles, 0.02);
+a.ok(dark[1] < -0.015 && Math.hypot(...dark) <= 0.0201, '暗い所は青紫へ(' + dark + ')');
+a.ok(bright[1] > 0.015, '明るい所は黄橙へ(' + bright + ')');
+a.ok(Math.hypot(...middle) < 1e-9, '中ほどは動かない');
+a.deepEqual(C.lightShiftOf(0.1, quartiles, 0).map(Math.abs), [0, 0], '強さ 0 なら動かない');

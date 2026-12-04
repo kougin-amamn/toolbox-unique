@@ -17,6 +17,12 @@
   var PAPER = [0.93, 0.91, 0.86]; // 下地の色(sRGB)
   var LOW_CONFIDENCE = 0.3; // 向きの確信度がこれより低い所は、なめらかな乱れの場の向きを混ぜる
   var COVERED = 0.99; // 下塗りで、これ以上覆われたら覆ったとみなす
+  /* 筆の形(brush の値 = 形 × 4 + つなぎ目の印)。WebGL のシェーダーと同じ決まり */
+  var BRUSH = { flat: 0, round: 1, dry: 2, short: 3 };
+  var NO_START = 1, // 曲線の筆の区間: 始まりの側をぼかさない(前の区間とつながる)
+    NO_END = 2; // 終わりの側をぼかさない
+  var DRY_COVERAGE = 0.8; // かすれた筆の平均の被覆(シェーダーのかすれの平均と同じ)
+  var SHORT_LENGTH = 0.6; // 短いタッチの長さ(層の長さに対する割合)
 
   /* シードから 0〜1 の乱数を作る(mulberry32) */
   function randomOf(seed) {
@@ -142,6 +148,22 @@
     return C.oklabOf(C.linearOf(r), C.linearOf(g), C.linearOf(b));
   }
 
+  /* 筆の形の被覆。u は長さの向き(-1〜1、符号つき)、v は幅の向き(0〜1)。
+     丸筆と短いタッチは楕円、平筆とかすれは四角(かすれは平均の被覆を掛ける)。曲線の筆の区間は四角で、つなぎ目はぼかさない */
+  function maskOf(brush, u, v) {
+    var flags = brush & 3,
+      type = brush >> 2,
+      au = Math.abs(u);
+    if (au >= 1 || v >= 1) return 0;
+    if ((type === BRUSH.round || type === BRUSH.short) && !flags) {
+      var r = Math.sqrt(au * au + v * v);
+      return r >= 1 ? 0 : edgeOf(r);
+    }
+    var along = u < 0 ? (flags & NO_START ? 1 : edgeOf(au)) : flags & NO_END ? 1 : edgeOf(au),
+      mask = along * edgeOf(v);
+    return type === BRUSH.dry ? mask * DRY_COVERAGE : mask;
+  }
+
   /* 筆の足跡を計算用の絵に描く(sRGB の値を、縁のぼかし付きで重ねる。WebGL と同じ形) */
   function stamp(state, stroke) {
     var long = state.long,
@@ -162,10 +184,9 @@
       for (var x = x0; x <= x1; x++) {
         var dx = x + 0.5 - cx,
           dy = y + 0.5 - cy,
-          u = Math.abs(dx * cos + dy * sin) / halfL,
+          u = (dx * cos + dy * sin) / halfL,
           v = Math.abs(-dx * sin + dy * cos) / halfW;
-        if (u >= 1 || v >= 1) continue;
-        var a = edgeOf(u) * edgeOf(v) * opacity;
+        var a = maskOf(stroke[10], u, v) * opacity;
         if (a <= 0) continue;
         var i = y * state.width + x;
         state.canvas[i * 3] += (color[0] - state.canvas[i * 3]) * a;
@@ -195,10 +216,13 @@
     return plane[yi * state.width + xi];
   }
 
-  /* 1本の筆を作る。色は参照の色に、明るさをわずかに揺らした物(線形RGB で持つ)。color を渡した時はその色のまま */
+  /* 1本の筆を作る。色は参照の色に、明るさをわずかに揺らした物(線形RGB で持つ)。color を渡した時はその色のまま。
+     筆の形は層の候補から選び、厚み(pressure の欄)は層の値 */
   function strokeOf(state, layer, reference, x, y, random, settings, lift, color) {
     var t = random(),
       width = widthOf(layer, t),
+      brushes = layer.brushes || [BRUSH.flat],
+      type = brushes[Math.floor(random() * brushes.length)],
       rgb = color;
     if (!rgb) {
       var lab = labOfSrgb(
@@ -213,16 +237,122 @@
       x / state.long,
       y / state.long,
       width,
-      width * layer.aspect,
+      width * layer.aspect * (type === BRUSH.short ? SHORT_LENGTH : 1),
       angleAt(state, x, y, settings.directionStrength),
       rgb[0],
       rgb[1],
       rgb[2],
       layer.opacity,
-      1,
-      0,
+      layer.thickness === undefined ? 1 : layer.thickness,
+      type * 4,
       Math.floor(random() * 65536),
     ];
+  }
+
+  function labAt(reference, state, x, y) {
+    return labOfSrgb(
+      sampleOf(reference.r, state, x, y),
+      sampleOf(reference.g, state, x, y),
+      sampleOf(reference.b, state, x, y),
+    );
+  }
+
+  function isInside(state, x, y) {
+    return x >= 0 && y >= 0 && x < state.width && y < state.height;
+  }
+
+  /* 柔らかい輪郭: 筆の中心から長さの向きに進み、参照の色が中心の色と境の値より違う所(強い境)で止める。
+     softness(0〜1)の分だけ、止めた先へもはみ出させる(部分的な越境)。中心と長さを直す */
+  function fitToEdges(state, reference, stroke, settings) {
+    var long = state.long,
+      cx = stroke[0] * long,
+      cy = stroke[1] * long,
+      half = (stroke[3] * long) / 2,
+      cos = Math.cos(stroke[4]),
+      sin = Math.sin(stroke[4]),
+      center = labAt(reference, state, cx, cy);
+    function reach(sign) {
+      for (var t = 1; t <= half; t++) {
+        var x = cx + sign * cos * t,
+          y = cy + sign * sin * t;
+        if (!isInside(state, x, y)) return t - 1;
+        var lab = labAt(reference, state, x, y);
+        if (
+          Math.hypot(lab[0] - center[0], lab[1] - center[1], lab[2] - center[2]) >
+          settings.edgeThreshold
+        )
+          return t - 1;
+      }
+      return half;
+    }
+    var back = reach(-1),
+      forward = reach(1);
+    back += (half - back) * settings.softness;
+    forward += (half - forward) * settings.softness;
+    var length = Math.max(stroke[2] * long * 0.8, back + forward),
+      shift = (forward - back) / 2;
+    stroke[0] = (cx + cos * shift) / long;
+    stroke[1] = (cy + sin * shift) / long;
+    stroke[3] = length / long;
+  }
+
+  /* 曲線の筆の通り道: 中心から前後へ、方向場を RK2(中点法)でたどる。前の向きと逆なら向きを反転し、
+     急に曲がる(1歩で 45° より上)・画像の外・強い境(柔らかさで越えない時)で止める */
+  var MAX_TURN = Math.cos(Math.PI / 4);
+  function traceCurve(state, reference, x, y, settings, step, maxLength, bounded, random) {
+    var center = labAt(reference, state, x, y),
+      start = angleAt(state, x, y, settings.directionStrength);
+    function orient(angle, previous) {
+      var d = [Math.cos(angle), Math.sin(angle)];
+      return d[0] * previous[0] + d[1] * previous[1] < 0 ? [-d[0], -d[1]] : d;
+    }
+    function walk(sign) {
+      var points = [],
+        p = [x, y],
+        previous = [sign * Math.cos(start), sign * Math.sin(start)];
+      for (var walked = 0; walked + step <= maxLength; walked += step) {
+        var d1 = orient(angleAt(state, p[0], p[1], settings.directionStrength), previous),
+          m = [p[0] + (d1[0] * step) / 2, p[1] + (d1[1] * step) / 2],
+          d2 = orient(angleAt(state, m[0], m[1], settings.directionStrength), d1),
+          next = [p[0] + d2[0] * step, p[1] + d2[1] * step];
+        if (!isInside(state, next[0], next[1])) break;
+        if (d2[0] * previous[0] + d2[1] * previous[1] < MAX_TURN) break;
+        if (bounded) {
+          var lab = labAt(reference, state, next[0], next[1]);
+          if (
+            Math.hypot(lab[0] - center[0], lab[1] - center[1], lab[2] - center[2]) >
+              settings.edgeThreshold &&
+            random() >= settings.softness
+          )
+            break;
+        }
+        points.push(next);
+        previous = d2;
+        p = next;
+      }
+      return points;
+    }
+    return walk(-1)
+      .reverse()
+      .concat([[x, y]], walk(1));
+  }
+
+  /* 通り道を、つなぎ目をぼかさない短い区間(筆)に分ける */
+  function segmentsOf(path, base, long) {
+    var out = [];
+    for (var i = 0; i + 1 < path.length; i++) {
+      var a = path[i],
+        b = path[i + 1],
+        segment = base.slice(),
+        flags = (i > 0 ? NO_START : 0) | (i + 2 < path.length ? NO_END : 0);
+      segment[0] = (a[0] + b[0]) / 2 / long;
+      segment[1] = (a[1] + b[1]) / 2 / long;
+      segment[3] = Math.hypot(b[0] - a[0], b[1] - a[1]) / long;
+      segment[4] = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      segment[10] = BRUSH.flat * 4 + flags;
+      out.push(segment);
+    }
+    return out;
   }
 
   /* 設定(筆の大きさ・描く密度)を層に当てた写しを作る */
@@ -249,8 +379,23 @@
       cell = Math.max(2, Math.round(widthOf(layer, 0.5) * state.long * layer.spacing)),
       importance = state.input.importance,
       previous = null;
+    var bounded = layer.bounded && settings.softness < 1 && settings.edgeThreshold > 0,
+      curving = layer.curve && settings.curve > 0;
     function add(x, y, lift, color) {
       var stroke = strokeOf(state, layer, reference, x, y, random, settings, lift, color);
+      if (curving && random() < settings.curve) {
+        var step = Math.max(1, stroke[2] * state.long * 0.6),
+          maxLength = (stroke[2] * state.long * layer.aspect * (settings.curveLength || 1.6)) / 2,
+          path = traceCurve(state, reference, x, y, settings, step, maxLength, bounded, random);
+        if (path.length >= 3) {
+          segmentsOf(path, stroke, state.long).forEach(function (segment) {
+            stamp(state, segment);
+            strokes.push(segment);
+          });
+          return;
+        }
+      }
+      if (bounded) fitToEdges(state, reference, stroke, settings);
       stamp(state, stroke);
       strokes.push(stroke);
     }
@@ -389,6 +534,11 @@
   var api = {
     FIELDS: FIELDS,
     FEATHER: FEATHER,
+    BRUSH: BRUSH,
+    DRY_COVERAGE: DRY_COVERAGE,
+    maskOf: maskOf,
+    traceCurve: traceCurve,
+    fitToEdges: fitToEdges,
     PAPER: PAPER,
     randomOf: randomOf,
     createState: createState,

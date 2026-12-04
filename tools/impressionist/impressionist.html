@@ -230,6 +230,8 @@
               <button class="chip" type="button" data-map="direction">方向場</button>
               <button class="chip" type="button" data-map="importance">重要度</button>
               <button class="chip" type="button" data-map="error">誤差</button>
+              <button class="chip" type="button" data-map="height">高さ</button>
+              <button class="chip" type="button" data-map="normal">法線</button>
             </div>
             <div class="chips" id="layerChips" hidden>
               <button class="chip" type="button" data-layer="0">下塗りまで</button>
@@ -242,7 +244,6 @@
             <div class="legend-bar" id="legendBar" hidden></div>
             <p class="timings" id="timingText"></p>
           </section>
-          <p class="note">絵の具の質感・色のある影・曲線の筆は、次の段階で作ります。</p>
         </section>
       </div>
     </main>
@@ -293,6 +294,56 @@
               aria-label="補色の差し色"
             />
           </label>
+          <label class="slider">
+            <span class="slider-head"
+              ><span>絵の具の厚み</span><output id="thicknessValue">50</output></span
+            >
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              data-value="thickness"
+              aria-label="絵の具の厚み"
+            />
+          </label>
+          <label class="slider">
+            <span class="slider-head"><span>影の色</span><output id="shadowValue">50</output></span>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              data-value="shadow"
+              aria-label="影の色"
+            />
+          </label>
+          <label class="slider">
+            <span class="slider-head"
+              ><span>輪郭の柔らかさ</span><output id="softnessValue">50</output></span
+            >
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              data-value="softness"
+              aria-label="輪郭の柔らかさ"
+            />
+          </label>
+          <label class="slider">
+            <span class="slider-head"
+              ><span>曲線の筆</span><output id="curveValue">50</output></span
+            >
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              data-value="curve"
+              aria-label="曲線の筆"
+            />
+          </label>
         </div>
         <div class="setting">
           <h3 class="setting-title">乱数のシード</h3>
@@ -326,6 +377,15 @@
           >
           <label class="check"
             ><input type="checkbox" data-effect="division" checked />筆触分割</label
+          >
+          <label class="check"
+            ><input type="checkbox" data-effect="shadow" checked />色のある影</label
+          >
+          <label class="check"
+            ><input type="checkbox" data-effect="edges" checked />柔らかい輪郭(境で止まる筆)</label
+          >
+          <label class="check"
+            ><input type="checkbox" data-effect="texture" checked />絵の具の質感</label
           >
           <p class="setting-note">
             切ると、その効果だけを外して描き直します。比べる時はシードを変えないでください。

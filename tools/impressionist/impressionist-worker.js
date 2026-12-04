@@ -24,7 +24,14 @@ function send(message, transfer) {
 
 /* 解析の結果を変える設定 */
 function analysisKeyOf(s) {
-  return JSON.stringify([s.smoothRadius, s.smoothEpsilon, s.toneContrast, s.toneLift, s.chroma]);
+  return JSON.stringify([
+    s.smoothRadius,
+    s.smoothEpsilon,
+    s.toneContrast,
+    s.toneLift,
+    s.chroma,
+    s.shadowShift,
+  ]);
 }
 
 self.onmessage = function (event) {
@@ -126,12 +133,22 @@ function analyze(image, settings) {
     toneR[t] = clamp01(toneRgb[0]);
     toneG[t] = clamp01(toneRgb[1]);
     toneB[t] = clamp01(toneRgb[2]);
-    /* 色彩: OKLCH の彩度を倍にし、色域の外は L と色相を保って縮める */
-    var chroma = Math.hypot(labA[t], labB[t]) * s.chroma,
-      corrected = C.clampChroma([L, chroma, Math.atan2(labB[t], labA[t])]);
-    colorR[t] = corrected[0];
-    colorG[t] = corrected[1];
-    colorB[t] = corrected[2];
+  }
+  /* 色彩: 色のある影(暗い所を青紫・明るい所を黄橙へ少しずらす)の後、OKLCH の彩度を倍にし、
+     色域の外は L と色相を保って縮める */
+  var quartiles = [0.25, 0.5, 0.75].map(function (q) {
+    return A.percentileOf(tonedLightness, q);
+  });
+  for (var c = 0; c < n; c++) {
+    var shift =
+        s.shadowShift > 0 ? C.lightShiftOf(tonedLightness[c], quartiles, s.shadowShift) : [0, 0],
+      shiftedA = labA[c] + shift[0],
+      shiftedB = labB[c] + shift[1],
+      chroma = Math.hypot(shiftedA, shiftedB) * s.chroma,
+      corrected = C.clampChroma([tonedLightness[c], chroma, Math.atan2(shiftedB, shiftedA)]);
+    colorR[c] = corrected[0];
+    colorG[c] = corrected[1];
+    colorB[c] = corrected[2];
   }
   step('tone');
 

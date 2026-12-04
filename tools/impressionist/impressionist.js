@@ -1,4 +1,4 @@
-/* 印象派アトリエの画面の動き(段3: 読み込み・解析・筆の多層描画とアニメーション・描き方の設定・比較・保存)。
+/* 印象派アトリエの画面の動き(読み込み・解析・筆の多層描画とアニメーション・描き方の設定・比較・保存・絵の具の質感)。
    画像を長辺 1024px に縮めて Worker(impressionist-worker.js)で解析と筆の配置を行い、届いた層から
    ImpressionistRenderer(WebGL2)で描いていく。設定は impressionist-presets.json。共通の log・ToolKit・I18n を使う */
 (function () {
@@ -33,10 +33,27 @@
     'omission',
     'density',
     'accent',
+    'thickness',
+    'shadow',
+    'softness',
+    'curve',
   ];
-  var EFFECT_KEYS = ['light', 'color', 'smooth', 'direction', 'division'];
+  var EFFECT_KEYS = [
+    'light',
+    'color',
+    'smooth',
+    'direction',
+    'division',
+    'shadow',
+    'edges',
+    'texture',
+  ];
+  var VIEWS = { painting: 0, height: 1, normal: 2 }; // 絵の canvas(WebGL)で見せる物
   var MAX_SEED = 99999;
   var LEGENDS = {
+    height: '絵の具の厚み(筆を重ねた所ほど厚い)です。黒 0 〜 白 厚い。陰影の元になります。',
+    normal:
+      '厚みの傾き(法線)を色で表した物です。平らな所は薄紫、右上がりの傾きは赤み、上向きの傾きは緑みになります。',
     painting:
       '筆触だけで描いた絵です。下塗り → 基本形状 → 色彩 → 細部 → 光の順に、大きな筆から小さな筆へ重ねています。元の写真の画素は使っていません。',
     error:
@@ -163,6 +180,10 @@
     if (!effects.smooth) settings.smoothRadius = 0;
     if (!effects.direction) settings.directionStrength = 0;
     if (!effects.division) settings.division = 0;
+    if (!effects.shadow) settings.shadowShift = 0;
+    if (!effects.edges) settings.softness = 1;
+    if (!effects.texture) settings.relief = 0;
+    settings.bristle = effects.texture ? presets.fixed.bristle : 0;
     settings.seed = current.seed;
     return settings;
   }
@@ -352,6 +373,8 @@
     finished = false;
     errorImage = null;
     skipping = kind === 'update';
+    var settings = settingsOf(choice);
+    renderer.setTexture({ relief: settings.relief, bristle: settings.bristle });
     renderer.reset(source.width, source.height);
     setMapsEnabled(!!result, ['error']);
     $('layerChips').hidden = true;
@@ -362,7 +385,7 @@
     $('otherBtn').hidden = true;
     $('statusText').textContent = kind === 'update' ? '描き直しています…' : '解析しています…';
     startedAt = performance.now();
-    var message = { type: kind, run: run, settings: settingsOf(choice) };
+    var message = { type: kind, run: run, settings: settings };
     if (kind === 'start') {
       var pixels = new Uint8ClampedArray(source.data);
       message.width = source.width;
@@ -459,7 +482,14 @@
   /* ---- 描画とアニメーション ---- */
 
   function rendererOptions(onLost) {
-    return { paper: P.PAPER, feather: P.FEATHER, bristle: presets.fixed.bristle, onLost: onLost };
+    var settings = settingsOf(choice);
+    return {
+      paper: P.PAPER,
+      feather: P.FEATHER,
+      bristle: settings.bristle,
+      relief: settings.relief,
+      onLost: onLost,
+    };
   }
 
   function setUpRenderer(width, height) {
@@ -571,9 +601,11 @@
       半径: result ? result.ranges.radius : '—',
       値: result ? result.ranges.gradientTop.toFixed(3) : '—',
     });
-    var isPainting = name === 'painting';
-    paintCanvas.hidden = !isPainting;
-    preview.hidden = isPainting;
+    var isPainting = name === 'painting',
+      onPaint = name in VIEWS;
+    if (onPaint && renderer) renderer.setView(VIEWS[name]);
+    paintCanvas.hidden = !onPaint;
+    preview.hidden = onPaint;
     $('layerChips').hidden = !(isPainting && finished);
     $('compareRow').hidden = !(isPainting && finished);
     preview.classList.remove('overlay');
@@ -583,7 +615,7 @@
   }
 
   function drawMap() {
-    if (!source || currentMap === 'painting') return;
+    if (!source || currentMap in VIEWS) return;
     if (currentMap === 'error' && errorImage)
       return previewContext.putImageData(
         new ImageData(errorImage, source.width, source.height),

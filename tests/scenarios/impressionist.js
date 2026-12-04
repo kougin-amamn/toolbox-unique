@@ -1,4 +1,4 @@
-/* 印象派アトリエの通し試験(docs/design/impressionist.md の T-07・T-08。段3 の範囲)。
+/* 印象派アトリエの通し試験(docs/design/impressionist.md の T-07・T-08。段4 の範囲)。
    試験用の画像を解析して筆で描き終える・最後まで飛ばす・層ごとの表示・比較・プリセットとスライダーと効果の切り替えでの描き直し・
    保存・設定を覚える・「仕組みを見る」の各表示・取り消し・壊れた画像と WebGL2 が無い時の案内・外への通信が無いことを、
    日本語と英語で確かめる。
@@ -71,6 +71,27 @@ const GL = ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
       if (!(await page.isHidden('#preview')))
         problems.push(`${locale}: 比較を 0 にしても元の写真が残る`);
 
+      /* 高さと法線は絵の canvas に出し、絵と違う画像になる。絵に戻すと元に戻る */
+      const paintPixels = () =>
+        page.evaluate(() => {
+          const c = document.getElementById('paint'),
+            copy = document.createElement('canvas');
+          copy.width = c.width;
+          copy.height = c.height;
+          copy.getContext('2d').drawImage(c, 0, 0);
+          return Array.from(copy.getContext('2d').getImageData(200, 150, 1, 1).data).join(',');
+        });
+      const asPainted = await paintPixels();
+      await page.click('[data-map="height"]');
+      if (await page.isHidden('#paint')) problems.push(`${locale}: 高さが絵の canvas に出ない`);
+      const asHeight = await paintPixels();
+      await page.click('[data-map="normal"]');
+      const asNormal = await paintPixels();
+      await page.click('[data-map="painting"]');
+      if (asHeight === asPainted || asNormal === asPainted || asHeight === asNormal)
+        problems.push(`${locale}: 高さ・法線の表示が絵と変わらない`);
+      if ((await paintPixels()) !== asPainted) problems.push(`${locale}: 絵に戻しても元に戻らない`);
+
       /* 保存(長辺 1024px の PNG) */
       await page.selectOption('#saveSize', '1024');
       const [download] = await Promise.all([page.waitForEvent('download'), page.click('#saveBtn')]);
@@ -104,6 +125,7 @@ const GL = ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
       before = finishedCount();
       await page.click('#detailBtn');
       await page.click('[data-effect="light"]');
+      await page.click('[data-effect="texture"]');
       await page.click('#settingsClose');
       await waitRepaint(before, '効果の切り替え');
       const saved = await page.evaluate(() =>
@@ -113,6 +135,7 @@ const GL = ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
         !saved ||
         saved.values.division !== 0 ||
         saved.effects.light !== false ||
+        saved.effects.texture !== false ||
         saved.preset !== null
       )
         problems.push(`${locale}: 設定を覚えていない: ${JSON.stringify(saved)}`);
@@ -197,5 +220,5 @@ const GL = ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
   } finally {
     await site.close();
   }
-  process.exit(report('印象派アトリエ(段3)', problems) ? 0 : 1);
+  process.exit(report('印象派アトリエ(段4)', problems) ? 0 : 1);
 })();

@@ -176,3 +176,82 @@ a.ok(
   errorOn < errorOff * 1.5 + 0.005,
   'T-06 平均の色のずれは大きく増えない(' + errorOff.toFixed(4) + ' → ' + errorOn.toFixed(4) + ')',
 );
+
+/* 筆の形: 丸筆は角が無く、平筆は角まである。曲線の区間はつなぎ目をぼかさない */
+a.equal(P.maskOf(P.BRUSH.round * 4, 0.9, 0.9), 0, '丸筆は角が無い');
+a.ok(P.maskOf(P.BRUSH.flat * 4, 0.7, 0.7) > 0, '平筆は角まである');
+a.equal(P.maskOf(P.BRUSH.flat * 4 + 1, -0.97, 0), 1, '始まりのつなぎ目はぼかさない');
+a.ok(P.maskOf(P.BRUSH.flat * 4 + 1, 0.97, 0) < 0.2, '終わりの側はぼかす');
+a.ok(Math.abs(P.maskOf(P.BRUSH.dry * 4, 0, 0) - P.DRY_COVERAGE) < 1e-9, 'かすれは平均の被覆');
+
+/* 柔らかい輪郭(F08): 強い境の手前で筆が止まり、柔らかさ 1 なら止まらない */
+function edgeState() {
+  const input = inputOf(2);
+  /* 右半分を全部赤にして、x = 100 にはっきりした境を作る */
+  for (let i = 0; i < W * H; i++)
+    if (i % W >= W / 2) {
+      input.color.r[i] = 0.9;
+      input.color.g[i] = 0.1;
+      input.color.b[i] = 0.1;
+    }
+  return P.createState(input);
+}
+const es = edgeState();
+const ref = { r: es.input.color.r, g: es.input.color.g, b: es.input.color.b };
+const long = Math.max(W, H);
+function horizontal(cx) {
+  return [cx / long, 60 / long, 4 / long, 40 / long, 0, 0.5, 0.5, 0.5, 1, 1, 0, 1];
+}
+const stopped = horizontal(90);
+P.fitToEdges(es, ref, stopped, { edgeThreshold: 0.08, softness: 0 });
+const rightEnd = (stopped[0] + stopped[3] / 2) * long;
+a.ok(rightEnd <= W / 2 + 1, '境の手前で止まる(右端 ' + rightEnd.toFixed(1) + ')');
+const loose = horizontal(90);
+P.fitToEdges(es, ref, loose, { edgeThreshold: 0.08, softness: 1 });
+a.ok(Math.abs(loose[3] * long - 40) < 1e-6, '柔らかさ 1 なら長さは変わらない');
+
+/* 曲線の筆: 同心円の方向場では、通り道が円に沿う(中心からの距離がほぼ一定) */
+const cs = P.createState(inputOf(4));
+const cx0 = W / 2,
+  cy0 = H / 2;
+for (let y = 0; y < H; y++)
+  for (let x = 0; x < W; x++) {
+    cs.input.angle[y * W + x] = Math.atan2(y - cy0, x - cx0) + Math.PI / 2;
+    cs.input.confidence[y * W + x] = 1;
+  }
+const path = P.traceCurve(
+  cs,
+  ref,
+  cx0 + 40,
+  cy0,
+  { directionStrength: 1, edgeThreshold: 0, softness: 1 },
+  2,
+  30,
+  false,
+  P.randomOf(1),
+);
+const radii = path.map((p) => Math.hypot(p[0] - cx0, p[1] - cy0));
+a.ok(path.length >= 25, '曲線の通り道が伸びる(' + path.length + ' 点)');
+a.ok(
+  Math.max(...radii) - Math.min(...radii) < 2,
+  '円に沿う(半径 ' + Math.min(...radii).toFixed(1) + '〜' + Math.max(...radii).toFixed(1) + ')',
+);
+
+/* 曲線の筆と柔らかい輪郭を入れても、同じシードなら同じ筆になる */
+const curvy = {
+  directionStrength: 0.8,
+  curve: 0.8,
+  curveLength: 1.6,
+  softness: 0.3,
+  edgeThreshold: 0.08,
+};
+const c1 = P.planLayer(P.createState(inputOf(6)), presets.layers[1], curvy, 3);
+const c2 = P.planLayer(P.createState(inputOf(6)), presets.layers[1], curvy, 3);
+a.ok(c1.length === c2.length && c1.every((v, k) => v === c2[k]), '曲線の筆も再現できる');
+let segments = 0;
+for (let k = 0; k < c1.length; k += P.FIELDS) if (c1[k + 10] % 4) segments++;
+a.ok(segments > 0, '曲線の筆の区間がある(' + segments + ')');
+a.ok(
+  c1.every((v) => Number.isFinite(v)),
+  '筆の値に NaN が無い',
+);

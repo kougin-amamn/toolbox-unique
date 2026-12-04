@@ -301,7 +301,6 @@
         "形式": "Format",
         "JPEG の品質": "JPEG quality",
         "保存する": "Save image",
-        "絵の具の質感・色のある影・曲線の筆は、次の段階で作ります。": "Paint texture, colored shadows and curved strokes come in the next stage.",
         "細部の省略": "Detail simplification",
         "描く密度": "Stroke density",
         "補色の差し色": "Complementary accents",
@@ -319,7 +318,18 @@
         "描き直しています…": "Repainting…",
         "保存する画像を作っています…": "Creating the image to save…",
         "この大きさでは保存できませんでした。小さい大きさを選んでください": "Could not save at this size. Please choose a smaller size.",
-        "保存しました({幅}×{高さ} / {大きさ}MB)": "Saved ({幅}×{高さ}, {大きさ} MB)"
+        "保存しました({幅}×{高さ} / {大きさ}MB)": "Saved ({幅}×{高さ}, {大きさ} MB)",
+        "絵の具の厚み": "Paint thickness",
+        "影の色": "Colored shadows",
+        "輪郭の柔らかさ": "Edge softness",
+        "曲線の筆": "Curved strokes",
+        "色のある影": "Colored shadows",
+        "柔らかい輪郭(境で止まる筆)": "Soft edges (strokes stop at boundaries)",
+        "絵の具の質感": "Paint texture",
+        "高さ": "Height",
+        "法線": "Normals",
+        "絵の具の厚み(筆を重ねた所ほど厚い)です。黒 0 〜 白 厚い。陰影の元になります。": "Paint thickness (thicker where strokes overlap). Black 0 to white thick. It produces the relief shading.",
+        "厚みの傾き(法線)を色で表した物です。平らな所は薄紫、右上がりの傾きは赤み、上向きの傾きは緑みになります。": "The slope of the paint (normals) shown as color. Flat areas are pale violet; slopes facing right look reddish, slopes facing up look greenish."
       }
     }
   },
