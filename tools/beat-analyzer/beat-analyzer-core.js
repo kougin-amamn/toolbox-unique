@@ -1,10 +1,10 @@
 /* ビート解析の計算(DOM を使わない)。画面・Worker・Node の試験から使う。
    拍の解析(スペクトル差分の立ち上がり → 自己相関のテンポ → 動的計画法の拍)、拍の添字と位相、局所テンポ、
-   波形の山、試しの音、WAV、はっきりさの区切り */
+   拍の刻みを倍・半分にする、波形の山、試しの音、WAV */
 (function (root) {
   'use strict';
 
-  var ANALYZER_VERSION = 1; // 解析の中身を変えたら上げる(前の結果を使わなくなる)
+  var ANALYZER_VERSION = 2; // 解析の中身を変えたら上げる(前の結果を使わなくなる)
   var SAMPLE_RATE = 44100; // 読み込んだ音の標本化周波数
   var MIN_TEMPO = 40,
     MAX_TEMPO = 208;
@@ -15,6 +15,10 @@
     PRIOR_TEMPO = 120, // テンポの選び方の好み(この辺りを選びやすい)
     PRIOR_OCTAVES = 1,
     TIGHTNESS = 100, // 拍の間隔がテンポからずれるのをどれだけ嫌うか
+    SLOW_TEMPO = 80, // これより遅く、拍の間にも強い音がある時は、刻みを倍にする
+    FAST_TEMPO = 160, // これより速く、1つおきの拍が弱い時は、刻みを半分にする
+    MIDDLE_RATIO = 0.6,
+    ALTERNATE_RATIO = 0.5,
     FLAT = 0.05; // 立ち上がりがこれより小さい時は、変化が無いとみなす(持続する正弦波で 0.02、小さなクリックで 0.2)
 
   /* 直前の拍の添字(二分探索)。最初の拍より前は -1 */
@@ -120,18 +124,6 @@
       view.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true);
     }
     return buffer;
-  }
-
-  /* はっきりさ(clarityOf。0〜1)の区切り。試しの音・合成のドラムで 0.8 以上、白色雑音で 0.3 だったことから
-     決めた目安(実際の曲ではまだ確かめていない) */
-  var CLARITY_LEVELS = [
-    [0.4, 'low'],
-    [0.7, 'medium'],
-  ];
-  function clarityLevelOf(value) {
-    for (var i = 0; i < CLARITY_LEVELS.length; i++)
-      if (!(value >= CLARITY_LEVELS[i][0])) return CLARITY_LEVELS[i][1];
-    return 'high';
   }
 
   /* キャッシュの鍵。解析器か設定が変われば、別の鍵になる */
@@ -369,57 +361,118 @@
     return frames;
   }
 
-  /* はっきりさ: 6 秒ずつ(3 秒ずらし)の区間で、その区間の拍の間隔での立ち上がりの自己相関を、ずらさない時の値で
-     割り、区間で平均する(0〜1)。テンポが動く曲でも、区間の中ではほぼ一定とみなせる */
-  function clarityOf(envelope, frames) {
-    var size = Math.round(FPS * 6),
-      step = Math.round(FPS * 3),
-      sum = 0,
-      count = 0;
-    for (var start = 0; start + size <= envelope.length; start += step) {
-      var inside = frames.filter(function (f) {
-        return f >= start && f < start + size;
-      });
-      if (inside.length < 3) continue;
-      var spans = inside
-        .slice(1)
-        .map(function (f, i) {
-          return f - inside[i];
-        })
-        .sort(function (a, b) {
-          return a - b;
-        });
-      var lag = spans[spans.length >> 1],
-        zero = 0,
-        best = 0;
-      for (var t = start; t < start + size; t++) zero += envelope[t] * envelope[t];
-      for (var d = lag - 1; d <= lag + 1; d++) {
-        var shifted = 0;
-        for (t = start + d; t < start + size; t++) shifted += envelope[t] * envelope[t - d];
-        best = Math.max(best, (shifted * size) / (size - d));
-      }
-      if (zero > 0) {
-        sum += Math.min(1, best / zero);
-        count++;
-      }
-    }
-    return count ? sum / count : 0;
+  /* フレーム f の前後 1 つを含めた立ち上がりの強さ(拍の時刻のわずかなずれを許す) */
+  function strengthAt(envelope, f) {
+    var value = 0;
+    for (var d = -1; d <= 1; d++)
+      if (f + d >= 0 && f + d < envelope.length) value = Math.max(value, envelope[f + d]);
+    return value;
   }
 
-  /* 44.1kHz・モノラルの信号の拍。bpm は最初から最後の拍までの平均の間隔から(フレームの刻みより細かく出る)。
-     clarity(はっきりさ)は拍の周期がどれだけはっきりしているか(0〜1。確率ではない) */
+  function meanOf(values) {
+    var sum = 0;
+    values.forEach(function (v) {
+      sum += v;
+    });
+    return values.length ? sum / values.length : 0;
+  }
+
+  /* 拍の刻みの見直し。人が拍と感じやすいのは 80〜160 BPM 辺りなので、その外に出た時だけ、音の裏付けがあれば
+     刻みを変えた周期を返す(変えない時は null)。
+     遅すぎる: 拍と拍の真ん中にも、拍の 0.6 倍以上の強い音がある → 倍の速さ。
+     速すぎる: 1つおきの拍の片方が、もう片方の 0.5 倍以下 → 半分の速さ */
+  function revisedPeriodOf(envelope, frames, period) {
+    if (frames.length < 8) return null;
+    var bpm = (FPS * 60) / period,
+      strength = function (f) {
+        return strengthAt(envelope, f);
+      },
+      onBeats = meanOf(frames.map(strength));
+    if (bpm < SLOW_TEMPO && bpm * 2 <= MAX_TEMPO) {
+      var middles = frames.slice(1).map(function (f, i) {
+        return strength(Math.round((f + frames[i]) / 2));
+      });
+      if (meanOf(middles) >= MIDDLE_RATIO * onBeats) return period / 2;
+    }
+    if (bpm > FAST_TEMPO && bpm / 2 >= MIN_TEMPO) {
+      var phaseOf = function (phase) {
+          return meanOf(
+            frames
+              .filter(function (f, i) {
+                return i % 2 === phase;
+              })
+              .map(strength),
+          );
+        },
+        even = phaseOf(0),
+        odd = phaseOf(1);
+      if (Math.min(even, odd) <= ALTERNATE_RATIO * Math.max(even, odd)) return period * 2;
+    }
+    return null;
+  }
+
+  /* 拍のフレームを小数まで: 前後 1 つの中の立ち上がりの山に放物線を当てる(約 10 ミリ秒の刻みをならす) */
+  function refinedFrameOf(envelope, f) {
+    var peak = f;
+    for (var d = -1; d <= 1; d++)
+      if (f + d > 0 && f + d < envelope.length - 1 && envelope[f + d] > envelope[peak])
+        peak = f + d;
+    if (peak <= 0 || peak >= envelope.length - 1) return f;
+    var a = envelope[peak - 1],
+      b = envelope[peak],
+      c = envelope[peak + 1],
+      bend = a - 2 * b + c;
+    return bend < 0 ? peak + (0.5 * (a - c)) / bend : peak;
+  }
+
+  /* 拍の時刻から BPM(最初から最後の拍までの平均の間隔。フレームの刻みより細かく出る) */
+  function bpmOf(beats) {
+    var count = beats.length;
+    return count > 1 ? (60 * (count - 1)) / (beats[count - 1] - beats[0]) : 0;
+  }
+
+  /* 44.1kHz・モノラルの信号の拍。strengths は拍ごとの立ち上がりの強さ(刻みを半分にする時、残す側を選ぶため) */
   function rhythmOf(samples) {
     var envelope = onsetEnvelopeOf(samples),
       tempo = tempoOf(envelope);
-    if (!tempo) return { bpm: 0, clarity: 0, beats: [] };
+    if (!tempo) return { bpm: 0, beats: [], strengths: [] };
     var frames = beatFramesOf(envelope, tempo.period),
-      beats = frames.map(timeOfFrame),
-      count = beats.length;
+      revised = revisedPeriodOf(envelope, frames, tempo.period);
+    if (revised) frames = beatFramesOf(envelope, revised);
+    var beats = frames.map(function (f) {
+      return timeOfFrame(refinedFrameOf(envelope, f));
+    });
     return {
-      bpm: count > 1 ? (60 * (count - 1)) / (beats[count - 1] - beats[0]) : tempo.bpm,
-      clarity: clarityOf(envelope, frames),
+      bpm: bpmOf(beats) || tempo.bpm,
       beats: beats,
+      strengths: frames.map(function (f) {
+        return Math.round(strengthAt(envelope, f) * 1000) / 1000;
+      }),
     };
+  }
+
+  /* 刻みを変えた拍。level 1 は倍(拍と拍の真ん中を足す)、-1 は半分(立ち上がりの強い側の1つおきを残す)、0 はそのまま */
+  function beatsAtLevel(beats, strengths, level) {
+    if (level > 0) {
+      var doubled = [];
+      beats.forEach(function (t, i) {
+        doubled.push(t);
+        if (i < beats.length - 1) doubled.push((t + beats[i + 1]) / 2);
+      });
+      return doubled;
+    }
+    if (level < 0) {
+      var sums = [0, 0];
+      (strengths || []).forEach(function (v, i) {
+        sums[i % 2] += v;
+      });
+      var counts = [Math.ceil(beats.length / 2), Math.floor(beats.length / 2)],
+        phase = sums[1] / (counts[1] || 1) > sums[0] / (counts[0] || 1) ? 1 : 0;
+      return beats.filter(function (t, i) {
+        return i % 2 === phase;
+      });
+    }
+    return beats.slice();
   }
 
   var api = {
@@ -435,14 +488,15 @@
     rmsOf: rmsOf,
     clickTrackOf: clickTrackOf,
     wavOf: wavOf,
-    clarityLevelOf: clarityLevelOf,
-    clarityOf: clarityOf,
     cacheKeyOf: cacheKeyOf,
     timeTextOf: timeTextOf,
     onsetEnvelopeOf: onsetEnvelopeOf,
     tempoOf: tempoOf,
     beatFramesOf: beatFramesOf,
+    revisedPeriodOf: revisedPeriodOf,
     rhythmOf: rhythmOf,
+    bpmOf: bpmOf,
+    beatsAtLevel: beatsAtLevel,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BeatCore = api;

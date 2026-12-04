@@ -76,11 +76,27 @@ async function waitResult(page) {
       const at = await page.evaluate(() => document.getElementById('player').currentTime);
       if (Math.abs(at - 15) > 0.5) problems.push(`${locale}: 帯を押した位置へ移らない(${at})`);
 
-      /* 2回目は前の結果を使う */
+      /* 刻みを倍・半分にできる */
+      const rowCount = () => page.$$eval('#beatRows tr', (r) => r.length);
+      await page.click('#doubleBtn');
+      const doubled = parseFloat(await page.textContent('#bpmText'));
+      if (Math.abs(doubled - 240) > 2 || (await rowCount()) !== 77)
+        problems.push(`${locale}: 倍にした時が ${doubled} BPM / ${await rowCount()} 拍`);
+      if (!(await page.isDisabled('#doubleBtn')))
+        problems.push(`${locale}: 倍のまま、さらに倍にできる`);
+      await page.click('#halveBtn');
+      await page.click('#halveBtn');
+      const halved = parseFloat(await page.textContent('#bpmText'));
+      if (Math.abs(halved - 60) > 1 || (await rowCount()) !== 20)
+        problems.push(`${locale}: 半分にした時が ${halved} BPM / ${await rowCount()} 拍`);
+
+      /* 2回目は前の結果を使い、刻みも覚えている */
       await page.click('#otherBtn');
       await page.click('#sampleBtn');
       await waitResult(page);
       if (await page.isHidden('#cachedText')) problems.push(`${locale}: 前の結果を使っていない`);
+      if ((await rowCount()) !== 20)
+        problems.push(`${locale}: 刻みを覚えていない(${await rowCount()} 拍)`);
       /* 解析し直すと、前の結果を使わない */
       await page.click('#reanalyzeBtn');
       await waitResult(page);

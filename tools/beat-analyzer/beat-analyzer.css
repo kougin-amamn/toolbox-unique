@@ -77,6 +77,10 @@
   font-weight: 500;
   -webkit-tap-highlight-color: transparent;
 }
+.chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .chip:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
@@ -131,7 +135,7 @@ audio {
 .stats {
   align-self: stretch;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   margin: 0;
 }
@@ -216,4 +220,18 @@ details.panel summary {
   display: flex;
   gap: 12px;
   justify-content: center;
+}
+
+.level {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.level-text {
+  min-width: 8em;
+  text-align: center;
+  font-size: var(--type-body-medium);
+  color: var(--on-surface-variant);
 }

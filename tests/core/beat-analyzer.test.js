@@ -1,4 +1,4 @@
-/* ビート解析の計算の試験(docs/design/beat-analyzer.md の T-01〜T-04) */
+/* ビート解析の計算の試験(docs/design/beat-analyzer.md の T-01〜T-06) */
 const a = require('assert');
 const C = require('../../tools/beat-analyzer/beat-analyzer-core');
 
@@ -18,11 +18,6 @@ a.strictEqual(C.beatPhaseOf(beats, 2.5), null, '最後の拍より後は null');
 const tempos = C.localTemposOf(beats);
 a.strictEqual(tempos[0], null, '最初の拍は null');
 a.ok(Math.abs(tempos[1] - 120) < 1e-9 && Math.abs(tempos[3] - 60 / 0.7) < 1e-9, '間隔から BPM');
-a.deepStrictEqual(
-  [0, 0.39, 0.4, 0.69, 0.7, 1, NaN].map(C.clarityLevelOf),
-  ['low', 'low', 'medium', 'medium', 'high', 'high', 'low'],
-  'はっきりさの区切り',
-);
 a.ok(/own-\d+:40-208$/.test(C.cacheKeyOf('abc')), '鍵に解析器と設定');
 a.strictEqual(C.timeTextOf(65.5), '1:05.500', '時刻の書き方');
 
@@ -112,20 +107,59 @@ cases.forEach(([name, samples, truth, bpm]) => {
   const score = scoreOf(r.beats, truth);
   a.ok(score >= 0.95, `${name}: F 値 ${score.toFixed(3)}`);
   if (bpm) a.ok(Math.abs(r.bpm - bpm) < 1, `${name}: BPM ${r.bpm.toFixed(2)}`);
-  a.ok(r.clarity >= 0.7, `${name}: はっきりさ ${r.clarity.toFixed(2)}`);
+  a.strictEqual(r.strengths.length, r.beats.length, `${name}: 拍ごとの強さ`);
+  if (bpm) {
+    const spans = r.beats.slice(1).map((t, i) => t - r.beats[i]),
+      average = spans.reduce((x, y) => x + y, 0) / spans.length,
+      spread = Math.sqrt(spans.reduce((x, y) => x + (y - average) ** 2, 0) / spans.length);
+    a.ok(spread < 0.003, `${name}: 拍の間隔のばらつき ${(spread * 1000).toFixed(2)}ms`);
+  }
   const late = r.beats.map(
     (t) => t - truth.reduce((m, u) => (Math.abs(u - t) < Math.abs(m - t) ? u : m)),
   );
   const mean = late.reduce((x, y) => x + y, 0) / late.length;
   a.ok(Math.abs(mean) < 0.01, `${name}: 拍の時刻のずれ ${(mean * 1000).toFixed(1)}ms`);
 });
-const random = randomOf(9);
-const noise = C.rhythmOf(new Float32Array(30 * R).map(() => 0.3 * (random() * 2 - 1)));
-a.strictEqual(
-  C.clarityLevelOf(noise.clarity),
-  'low',
-  `雑音のはっきりさは低い(${noise.clarity.toFixed(2)})`,
-);
+
+/* T-05 刻みの見直し(作った立ち上がりで)。遅すぎて真ん中にも強い音があれば倍、速すぎて1つおきが弱ければ半分 */
+{
+  const envelopeOf = (period, value) =>
+    Float32Array.from({ length: 2400 }, (_, f) => (f % period === 0 ? value(f / period) : 0));
+  const framesOf = (period) => Array.from({ length: 2400 / period }, (_, i) => i * period);
+  /* 周期 100 フレーム(約 60 BPM) */
+  const slow = (middle) => envelopeOf(50, (k) => (k % 2 ? middle : 1));
+  a.strictEqual(C.revisedPeriodOf(slow(0.8), framesOf(100), 100), 50, '真ん中が強ければ倍の速さ');
+  a.strictEqual(C.revisedPeriodOf(slow(0.3), framesOf(100), 100), null, '真ん中が弱ければそのまま');
+  /* 周期 30 フレーム(約 200 BPM) */
+  const fast = (weak) => envelopeOf(30, (k) => (k % 2 ? weak : 1));
+  a.strictEqual(C.revisedPeriodOf(fast(0.3), framesOf(30), 30), 60, '1つおきが弱ければ半分の速さ');
+  a.strictEqual(C.revisedPeriodOf(fast(0.9), framesOf(30), 30), null, '強さがそろえばそのまま');
+  /* 80〜160 BPM の中は見直さない(周期 50 フレームは約 120 BPM) */
+  a.strictEqual(
+    C.revisedPeriodOf(
+      envelopeOf(25, () => 1),
+      framesOf(50),
+      50,
+    ),
+    null,
+    '120 BPM はそのまま',
+  );
+}
+
+/* T-06 刻みの切り替え(画面のボタン) */
+{
+  const b = [1, 2, 3, 4, 5];
+  a.deepStrictEqual(
+    C.beatsAtLevel(b, [1, 1, 1, 1, 1], 1),
+    [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5],
+    '倍',
+  );
+  a.deepStrictEqual(C.beatsAtLevel(b, [1, 3, 1, 3, 1], -1), [2, 4], '半分は強い側');
+  a.deepStrictEqual(C.beatsAtLevel(b, [3, 1, 3, 1, 3], -1), [1, 3, 5], '半分は強い側(偶数)');
+  a.deepStrictEqual(C.beatsAtLevel(b, [], 0), b, 'そのまま');
+  a.strictEqual(C.bpmOf([0, 0.5, 1, 1.5]), 120, '平均の間隔から BPM');
+}
+
 const tone = C.rhythmOf(
   new Float32Array(10 * R).map((_, i) => 0.3 * Math.sin((2 * Math.PI * 440 * i) / R)),
 );

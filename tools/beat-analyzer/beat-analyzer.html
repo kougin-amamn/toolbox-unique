@@ -77,10 +77,6 @@
               <dd id="bpmText"></dd>
             </div>
             <div>
-              <dt>はっきりさ</dt>
-              <dd id="clarityText"></dd>
-            </div>
-            <div>
               <dt>拍の数</dt>
               <dd id="countText"></dd>
             </div>
@@ -90,8 +86,13 @@
             </div>
           </dl>
           <p class="note" id="cachedText" hidden>前に解析した結果を使いました。</p>
+          <div class="level">
+            <button class="chip" id="halveBtn" type="button">拍を半分に</button>
+            <span class="level-text" id="levelText">解析した刻み</span>
+            <button class="chip" id="doubleBtn" type="button">拍を倍に</button>
+          </div>
           <p class="note">
-            はっきりさは、拍の周期がどれだけはっきりしているかの目安(0〜1)で、確率ではありません。倍や半分のテンポに取り違えることがあります。拍子と小節の頭は出しません。
+            拍が細かすぎる・粗すぎる時は、上のボタンで刻みを変えられます(この音源では次も同じ刻みを使います)。拍子と小節の頭は出しません。
           </p>
 
           <section class="panel">

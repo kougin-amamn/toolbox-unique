@@ -13,7 +13,6 @@
     SILENT_RMS = 0.001,
     PEAK_STEP = 0.005, // 波形の山は 5 ミリ秒ごと
     ZOOM_SECONDS = 6;
-  var LEVELS = { low: '低い', medium: '中くらい', high: '高い' };
 
   var run = 0,
     worker = null,
@@ -208,8 +207,9 @@
           var record = {
             key: key,
             bpm: result.bpm,
-            clarity: result.clarity,
             beats: result.beats,
+            strengths: result.strengths,
+            level: 0,
             duration: loaded.duration,
             analyzer: 'own ' + C.ANALYZER_VERSION,
             savedAt: new Date().toISOString(),
@@ -219,8 +219,6 @@
               result.bpm.toFixed(1) +
               ' / 拍 ' +
               result.beats.length +
-              ' / はっきりさ ' +
-              result.clarity.toFixed(2) +
               ' / 読み込み ' +
               loaded.loadMs +
               'ms / 解析 ' +
@@ -320,20 +318,10 @@
   function finish(my, file, loaded, record, result) {
     if (my !== run) return;
     stopWork();
-    current = {
-      beats: record.beats,
-      tempos: C.localTemposOf(record.beats),
-      bpm: record.bpm,
-      duration: loaded.duration,
-      peaks: loaded.peaks,
-    };
+    current = { record: record, duration: loaded.duration, peaks: loaded.peaks };
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = URL.createObjectURL(file);
     $('player').src = audioUrl;
-    $('bpmText').textContent = record.bpm.toFixed(1) + ' BPM';
-    $('clarityText').textContent =
-      record.clarity.toFixed(2) + '(' + say(LEVELS[C.clarityLevelOf(record.clarity)]) + ')';
-    $('countText').textContent = String(record.beats.length);
     $('durationText').textContent = C.timeTextOf(loaded.duration).replace(/\.\d+$/, '');
     $('cachedText').hidden = !!result;
     $('timingsText').textContent = result
@@ -343,6 +331,24 @@
           場所: say(result.where === 'worker' ? 'Worker' : '画面の側'),
         })
       : say('読み込み {読み込み}ms / 前の結果を使いました', { 読み込み: loaded.loadMs });
+    show('result');
+    applyLevel();
+  }
+
+  /* 刻み(そのまま・倍・半分)に合わせて、拍・BPM・一覧・絵を作り直す */
+  function applyLevel() {
+    var record = current.record,
+      level = record.level || 0;
+    current.beats = C.beatsAtLevel(record.beats, record.strengths, level);
+    current.tempos = C.localTemposOf(current.beats);
+    current.bpm = C.bpmOf(current.beats) || record.bpm;
+    $('bpmText').textContent = current.bpm.toFixed(1) + ' BPM';
+    $('countText').textContent = String(current.beats.length);
+    $('levelText').textContent = say(
+      level > 0 ? '解析した刻みの倍' : level < 0 ? '解析した刻みの半分' : '解析した刻み',
+    );
+    $('doubleBtn').disabled = level > 0;
+    $('halveBtn').disabled = level < 0 || current.beats.length < 4;
     var known = current.tempos.filter(function (t) {
       return t !== null;
     });
@@ -353,10 +359,20 @@
         })
       : '';
     buildRows();
-    show('result');
     overviewImage = tempoImage = null;
     shownIndex = -2;
     draw();
+  }
+
+  /* 刻みを変え、この音源の結果として覚えておく */
+  function changeLevel(step) {
+    var record = current.record;
+    record.level = Math.max(-1, Math.min(1, (record.level || 0) + step));
+    applyLevel();
+    log.info(
+      '拍の刻みを変えました(BPM ' + current.bpm.toFixed(1) + ' / 拍 ' + current.beats.length + ')',
+    );
+    saveResult(record);
   }
 
   function buildRows() {
@@ -566,6 +582,13 @@
     stopWork();
     show('start');
     log.info('解析を取り消しました');
+  });
+
+  $('doubleBtn').addEventListener('click', function () {
+    changeLevel(1);
+  });
+  $('halveBtn').addEventListener('click', function () {
+    changeLevel(-1);
   });
 
   $('reanalyzeBtn').addEventListener('click', function () {

@@ -358,7 +358,6 @@
         "間隔": "Interval",
         "解析し直す": "Analyze again",
         "別の音源": "Other audio",
-        "低い": "low",
         "{段階}({秒} 秒)": "{段階} ({秒} s)",
         "読み込んでいます…": "Loading…",
         "解析しています…": "Analyzing…",
@@ -374,12 +373,14 @@
         "拍の間隔からのテンポ: 最小 {最小} / 最大 {最大} BPM(点線は全体)": "Tempo from beat intervals: min {最小} / max {最大} BPM (dotted line is overall)",
         "{番号} 拍目": "Beat {番号}",
         "音は端末の外に送りません。解析はすべてこの端末の中で行います。": "Audio never leaves your device. All analysis runs on this device.",
-        "はっきりさ": "Clarity",
-        "はっきりさは、拍の周期がどれだけはっきりしているかの目安(0〜1)で、確率ではありません。倍や半分のテンポに取り違えることがあります。拍子と小節の頭は出しません。": "Clarity is a rough guide (0–1) to how distinct the beat period is, not a probability. The tempo may be mistaken for double or half. Time signature and downbeats are not shown.",
-        "中くらい": "medium",
-        "高い": "high",
         "拍を見つけられませんでした。": "No beats were found.",
-        "読み込み {読み込み}ms / 解析 {解析}ms({場所})": "Load {読み込み} ms / analysis {解析} ms ({場所})"
+        "読み込み {読み込み}ms / 解析 {解析}ms({場所})": "Load {読み込み} ms / analysis {解析} ms ({場所})",
+        "拍を半分に": "Halve beats",
+        "拍を倍に": "Double beats",
+        "解析した刻み": "As analyzed",
+        "解析した刻みの倍": "Double the analyzed beats",
+        "解析した刻みの半分": "Half the analyzed beats",
+        "拍が細かすぎる・粗すぎる時は、上のボタンで刻みを変えられます(この音源では次も同じ刻みを使います)。拍子と小節の頭は出しません。": "If the beats are too fine or too coarse, change them with the buttons above (this audio will use the same setting next time). Time signature and downbeats are not shown."
       }
     }
   },
