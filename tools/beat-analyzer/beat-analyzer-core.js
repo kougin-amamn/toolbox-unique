@@ -133,6 +133,22 @@
     return [hash, 'own-' + ANALYZER_VERSION, MIN_TEMPO + '-' + MAX_TEMPO].join(':');
   }
 
+  /* バイト数を、読みやすい単位(B・KB・MB・GB。1024 ごと)に */
+  function bytesTextOf(bytes) {
+    var units = ['B', 'KB', 'MB', 'GB', 'TB'],
+      value = Math.max(0, bytes || 0),
+      unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+      value /= 1024;
+      unit++;
+    }
+    return (
+      (unit === 0 ? String(Math.round(value)) : value.toFixed(value < 10 ? 1 : 0)) +
+      ' ' +
+      units[unit]
+    );
+  }
+
   /* 秒を「分:秒.ミリ秒」に */
   function timeTextOf(seconds) {
     var minutes = Math.floor(seconds / 60),
@@ -550,6 +566,7 @@
     wavOf: wavOf,
     cacheKeyOf: cacheKeyOf,
     timeTextOf: timeTextOf,
+    bytesTextOf: bytesTextOf,
     onsetEnvelopeOf: onsetEnvelopeOf,
     tempoOf: tempoOf,
     beatFramesOf: beatFramesOf,

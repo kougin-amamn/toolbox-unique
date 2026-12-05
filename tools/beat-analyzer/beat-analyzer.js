@@ -104,8 +104,56 @@
   function saveResult(record) {
     return storeOf('readwrite', function (store) {
       return store.put(record);
-    }).catch(function (e) {
-      log.warn('結果を覚えておけませんでした', e);
+    })
+      .then(showStorage)
+      .catch(function (e) {
+        log.warn('結果を覚えておけませんでした', e);
+      });
+  }
+
+  /* 保存の使い方: この道具の結果の件数と大きさ(JSON にした長さからの目安)と、ブラウザの見積もり
+     (navigator.storage.estimate。このサイト全体の使用量と上限の目安) */
+  function resultsSizeOf() {
+    var count = 0,
+      bytes = 0;
+    return storeOf('readonly', function (store) {
+      var request = store.openCursor();
+      request.onsuccess = function () {
+        var cursor = request.result;
+        if (!cursor) return;
+        count++;
+        bytes += JSON.stringify(cursor.value).length;
+        cursor.continue();
+      };
+      return request;
+    }).then(function () {
+      return { count: count, bytes: bytes };
+    });
+  }
+
+  function showStorage() {
+    var results = resultsSizeOf().catch(function (e) {
+        log.warn('保存した結果の大きさを調べられませんでした', e);
+        return null;
+      }),
+      estimate =
+        navigator.storage && navigator.storage.estimate
+          ? navigator.storage.estimate().catch(function (e) {
+              log.warn('保存の使用量を調べられませんでした', e);
+              return null;
+            })
+          : Promise.resolve(null);
+    return Promise.all([results, estimate]).then(function (found) {
+      var mine = found[0],
+        site = found[1];
+      $('storageResults').textContent = mine
+        ? say('{件数} 件・約 {大きさ}', { 件数: mine.count, 大きさ: C.bytesTextOf(mine.bytes) })
+        : say('調べられません');
+      $('storageUsage').textContent =
+        site && site.usage !== undefined ? C.bytesTextOf(site.usage) : say('調べられません');
+      $('storageQuota').textContent =
+        site && site.quota !== undefined ? C.bytesTextOf(site.quota) : say('調べられません');
+      $('storageBar').value = site && site.quota ? Math.min(1, site.usage / site.quota) : 0;
     });
   }
 
@@ -625,6 +673,10 @@
     var box = this.getBoundingClientRect(),
       ratio = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
     player.currentTime = ratio * current.duration;
+  });
+
+  $('storagePanel').addEventListener('toggle', function () {
+    if (this.open) showStorage();
   });
 
   window.addEventListener('resize', draw);

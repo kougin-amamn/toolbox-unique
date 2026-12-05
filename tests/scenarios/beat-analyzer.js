@@ -104,8 +104,21 @@ async function waitResult(page) {
       await page.waitForTimeout(200);
       if (!(await page.isHidden('#cachedText'))) problems.push(`${locale}: 解析し直しても前の結果`);
 
-      /* 短すぎる音と壊れたファイル */
+      /* 保存の使い方: 結果は 1 件(同じ音源は上書き)、使用量と上限が出る */
       await page.click('#otherBtn');
+      await page.click('#storagePanel summary');
+      await page.waitForFunction(() => document.getElementById('storageQuota').textContent !== '—');
+      const storage = await page.$$eval('#storagePanel dd', (d) =>
+        d.map((e) => e.textContent.trim()),
+      );
+      if (!/^1 (件・約|items, about) \d+(\.\d)? (B|KB)$/.test(storage[0]))
+        problems.push(`${locale}: 保存した結果が「${storage[0]}」`);
+      if (!/^\d+(\.\d)? (B|KB|MB)$/.test(storage[1]) || !/^\d+(\.\d)? (MB|GB|TB)$/.test(storage[2]))
+        problems.push(`${locale}: 使用量と上限が「${storage[1]} / ${storage[2]}」`);
+      if (!((await page.$eval('#storageBar', (b) => b.value)) > 0))
+        problems.push(`${locale}: 使用量の棒が 0`);
+
+      /* 短すぎる音と壊れたファイル */
       const short = C.clickTrackOf(120, 2, 44100);
       await page.setInputFiles('#fileInput', wavFile('short.wav', short.samples));
       await waitResult(page);

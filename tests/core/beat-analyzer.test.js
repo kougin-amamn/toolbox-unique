@@ -20,6 +20,11 @@ a.strictEqual(tempos[0], null, '最初の拍は null');
 a.ok(Math.abs(tempos[1] - 120) < 1e-9 && Math.abs(tempos[3] - 60 / 0.7) < 1e-9, '間隔から BPM');
 a.ok(/own-\d+:40-208$/.test(C.cacheKeyOf('abc')), '鍵に解析器と設定');
 a.strictEqual(C.timeTextOf(65.5), '1:05.500', '時刻の書き方');
+a.deepStrictEqual(
+  [0, 1023, 1024, 1536, 10 * 1024 * 1024, 5.5 * 1024 ** 3, NaN].map(C.bytesTextOf),
+  ['0 B', '1023 B', '1.0 KB', '1.5 KB', '10 MB', '5.5 GB', '0 B'],
+  'バイト数の書き方',
+);
 
 /* T-03 試しの音・WAV・波形の山 */
 const click = C.clickTrackOf(120, 20, 44100);
