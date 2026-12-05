@@ -381,15 +381,29 @@
         "解析した刻みの倍": "Double the analyzed beats",
         "解析した刻みの半分": "Half the analyzed beats",
         "拍が細かすぎる・粗すぎる時は、上のボタンで刻みを変えられます(この音源では次も同じ刻みを使います)。拍子と小節の頭は出しません。": "If the beats are too fine or too coarse, change them with the buttons above (this audio will use the same setting next time). Time signature and downbeats are not shown.",
-        "打楽器の音(ドラムなど)を優先して拍を求めました。": "Beats were found with priority on percussion (such as drums).",
-        "保存の使い方(IndexedDB)": "Storage use (IndexedDB)",
-        "この道具の結果": "Results of this tool",
-        "このサイト全体の使用量": "Used by this whole site",
-        "上限の目安": "Estimated limit",
+        "打楽器の音(ドラムなど)を優先して拍を求めました。": "Beats were found with priority on percussion (such as drums)."
+      }
+    },
+    "storage-meter": {
+      "title": "Storage Meter",
+      "desc": "See how much this site stores in your browser and the estimated limit",
+      "text": {
+        "使用量": "Usage",
         "上限の目安に対する使用量": "Usage against the estimated limit",
-        "使用量と上限はブラウザの見積もりで、このサイトのほかの道具の分も含みます。実際より大きめに出るブラウザもあります。結果は解析した拍の時刻などだけで、音源は保存しません。": "Usage and limit are the browser's estimates and include the other tools on this site. Some browsers report more than is actually used. Results hold only beat times and the like; audio is never stored.",
-        "{件数} 件・約 {大きさ}": "{件数} items, about {大きさ}",
-        "調べられません": "Not available"
+        "上限の目安": "Estimated limit",
+        "残り": "Remaining",
+        "内訳": "Breakdown",
+        "このブラウザは内訳を出しません。": "This browser does not give a breakdown.",
+        "調べ直す": "Check again",
+        "値はブラウザの見積もりで、正確ではありません。Safari などは実際より大きめに出すことがあり、上限は端末の空き容量やブラウザの決まりで変わります。": "Values are the browser's estimates and are not exact. Safari and others may report more than is used, and the limit changes with free space on the device and the browser's rules.",
+        "このブラウザでは調べられません。": "This browser cannot check this.",
+        "分かりません": "Unknown",
+        "上限の目安の {割合}": "{割合} of the estimated limit",
+        "0.01% 未満": "less than 0.01%",
+        "このサイト({オリジン})全体の値です。ほかのサイトの分は含みません。": "Values are for this whole site ({オリジン}). Other sites are not included.",
+        "キャッシュ(Cache Storage)": "Cache (Cache Storage)",
+        "ファイルシステム": "File system",
+        "まだ保存しているデータはありません。": "Nothing is stored yet."
       }
     }
   },

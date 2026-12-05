@@ -235,29 +235,3 @@ details.panel summary {
   font-size: var(--type-body-medium);
   color: var(--on-surface-variant);
 }
-
-.storage {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-}
-.storage div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: var(--type-body-medium);
-}
-.storage dt {
-  color: var(--on-surface-variant);
-}
-.storage dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-  color: var(--on-surface);
-}
-#storageBar {
-  width: 100%;
-  height: 8px;
-  accent-color: var(--primary);
-}

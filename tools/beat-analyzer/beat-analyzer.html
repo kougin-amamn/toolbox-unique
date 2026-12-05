@@ -59,32 +59,6 @@
           </button>
           <p class="status" id="startStatus" role="status"></p>
           <p class="note">音は端末の外に送りません。解析はすべてこの端末の中で行います。</p>
-          <details class="panel" id="storagePanel">
-            <summary class="panel-title">保存の使い方(IndexedDB)</summary>
-            <dl class="storage">
-              <div>
-                <dt>この道具の結果</dt>
-                <dd id="storageResults">—</dd>
-              </div>
-              <div>
-                <dt>このサイト全体の使用量</dt>
-                <dd id="storageUsage">—</dd>
-              </div>
-              <div>
-                <dt>上限の目安</dt>
-                <dd id="storageQuota">—</dd>
-              </div>
-            </dl>
-            <progress
-              id="storageBar"
-              max="1"
-              value="0"
-              aria-label="上限の目安に対する使用量"
-            ></progress>
-            <p class="sub">
-              使用量と上限はブラウザの見積もりで、このサイトのほかの道具の分も含みます。実際より大きめに出るブラウザもあります。結果は解析した拍の時刻などだけで、音源は保存しません。
-            </p>
-          </details>
         </section>
 
         <section class="screen" id="workScreen" hidden>
