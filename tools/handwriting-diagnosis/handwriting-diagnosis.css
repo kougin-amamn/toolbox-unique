@@ -1,4 +1,58 @@
 /* 筆跡診断の画面 */
+/* このツールの見た目(サイト共通の配色を、ツールに合わせて置き換える): 筆跡診断: 和紙と墨と朱(印)。明朝体、角は控えめ */
+:root {
+  --primary: #b83a26;
+  --on-primary: #ffffff;
+  --primary-container: #f6d9cf;
+  --on-primary-container: #5c1a0e;
+  --secondary-container: #ece4d4;
+  --on-secondary-container: #3a3328;
+  --tertiary: #2f4a6b;
+  --on-tertiary: #ffffff;
+  --surface: #f7f3ea;
+  --on-surface: #1f1b16;
+  --on-surface-variant: #5a5248;
+  --surface-container-low: #f1ebdf;
+  --surface-container: #ebe4d6;
+  --surface-container-high: #e3dacb;
+  --outline: #857a6c;
+  --outline-variant: #d6ccbb;
+}
+:root[data-theme='dark'] {
+  --primary: #ff8a6e;
+  --on-primary: #5c1508;
+  --primary-container: #7a2a1b;
+  --on-primary-container: #ffdad2;
+  --secondary-container: #3a332a;
+  --on-secondary-container: #eadfcc;
+  --tertiary: #9fc0e6;
+  --on-tertiary: #0f2a47;
+  --surface: #1a1714;
+  --on-surface: #ece4d6;
+  --on-surface-variant: #c3b8a6;
+  --surface-container-low: #221e1a;
+  --surface-container: #28231e;
+  --surface-container-high: #322c26;
+  --outline: #9a8f80;
+  --outline-variant: #4a4238;
+}
+html,
+body {
+  font-family:
+    'Hiragino Mincho ProN', 'Yu Mincho', YuMincho, 'Noto Serif JP', 'BIZ UDPMincho', serif;
+}
+:root {
+  --shape-medium: 6px;
+  --shape-large: 8px;
+}
+/* 和紙のすき目(ごく薄い横の筋) */
+.content {
+  background-image: repeating-linear-gradient(
+    0deg,
+    color-mix(in srgb, var(--on-surface) 3%, transparent) 0 1px,
+    transparent 1px 5px
+  );
+}
 .content {
   flex-direction: column;
   padding: 16px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);

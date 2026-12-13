@@ -1,4 +1,62 @@
 /* 印象派アトリエの画面 */
+/* このツールの見た目(サイト共通の配色を、ツールに合わせて置き換える): 印象派アトリエ: 麻のキャンバスとウルトラマリン・黄土。見出しは明朝(セリフ) */
+:root {
+  --primary: #2a4b9b;
+  --on-primary: #ffffff;
+  --primary-container: #dbe3fa;
+  --on-primary-container: #13285e;
+  --secondary-container: #efe7d3;
+  --on-secondary-container: #3d3624;
+  --tertiary: #8a5f00;
+  --on-tertiary: #ffffff;
+  --surface: #f8f4ec;
+  --on-surface: #22201c;
+  --on-surface-variant: #5b554b;
+  --surface-container-low: #f3eee3;
+  --surface-container: #eee7da;
+  --surface-container-high: #e6dece;
+  --outline: #857d6f;
+  --outline-variant: #d8cfbe;
+}
+:root[data-theme='dark'] {
+  --primary: #a9bfff;
+  --on-primary: #102a6b;
+  --primary-container: #2c4590;
+  --on-primary-container: #dbe3ff;
+  --secondary-container: #353025;
+  --on-secondary-container: #ece2c9;
+  --tertiary: #ffc94d;
+  --on-tertiary: #422c00;
+  --surface: #17161d;
+  --on-surface: #ebe6dc;
+  --on-surface-variant: #c6beb0;
+  --surface-container-low: #1f1d24;
+  --surface-container: #24222a;
+  --surface-container-high: #2e2c34;
+  --outline: #948d80;
+  --outline-variant: #46423a;
+}
+/* 見出しは絵の題のような明朝(セリフ) */
+.site-bar h1,
+.screen-title,
+.panel-title {
+  font-family: Georgia, 'Times New Roman', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+  letter-spacing: 0.02em;
+}
+/* 麻のキャンバスの織り目 */
+.content {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--on-surface) 3%, transparent) 0 1px,
+      transparent 1px 3px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--on-surface) 3%, transparent) 0 1px,
+      transparent 1px 3px
+    );
+}
 .content {
   flex-direction: column;
   padding: 16px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
@@ -59,6 +117,9 @@
 /* ファイルの選択は、見えない input を包んだ label をボタンの形にする */
 .file-button {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
 }
 .file-button input {

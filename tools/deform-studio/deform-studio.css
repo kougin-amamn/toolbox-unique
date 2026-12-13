@@ -1,4 +1,70 @@
 /* デフォルメ工房の画面 */
+/* このツールの見た目(サイト共通の配色を、ツールに合わせて置き換える): デフォルメ工房: 漫画・ポップ。黒い太枠とずらした影、丸ゴシック、網点の地 */
+:root {
+  --primary: #e8502c;
+  --on-primary: #1a1a1a;
+  --primary-container: #ffe08a;
+  --on-primary-container: #3d2e00;
+  --secondary-container: #fff1b8;
+  --on-secondary-container: #3d3300;
+  --tertiary: #1f6fd1;
+  --on-tertiary: #ffffff;
+  --surface: #fffbea;
+  --on-surface: #1a1a1a;
+  --on-surface-variant: #4d4a40;
+  --surface-container-low: #fff6d6;
+  --surface-container: #fff0c4;
+  --surface-container-high: #ffe9ad;
+  --outline: #1a1a1a;
+  --outline-variant: #c9bf9e;
+}
+:root[data-theme='dark'] {
+  --primary: #ff8a6b;
+  --on-primary: #1a1a1a;
+  --primary-container: #6b5200;
+  --on-primary-container: #ffe08a;
+  --secondary-container: #3a3320;
+  --on-secondary-container: #ffefb8;
+  --tertiary: #7fb6ff;
+  --on-tertiary: #002f66;
+  --surface: #141414;
+  --on-surface: #fff6dc;
+  --on-surface-variant: #d9cfb2;
+  --surface-container-low: #1c1c1a;
+  --surface-container: #232320;
+  --surface-container-high: #2c2b27;
+  --outline: #fff6dc;
+  --outline-variant: #4a463a;
+}
+html,
+body {
+  font-family:
+    'Hiragino Maru Gothic ProN', 'Yu Gothic UI', 'M PLUS Rounded 1c', 'Arial Rounded MT Bold',
+    sans-serif;
+}
+/* 網点の地 */
+.content {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--on-surface) 9%, transparent) 1.2px,
+    transparent 1.4px
+  );
+  background-size: 10px 10px;
+}
+/* 漫画のコマ: 黒い太枠とずらした影 */
+.panel,
+.stage {
+  border: 3px solid var(--outline);
+  box-shadow: 4px 4px 0 var(--outline);
+}
+.content .pill,
+.content .chip {
+  border: 2.5px solid var(--outline);
+  font-weight: 800;
+}
+.screen-title,
+.panel-title {
+  font-weight: 800;
+}
 .content {
   flex-direction: column;
   padding: 16px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);

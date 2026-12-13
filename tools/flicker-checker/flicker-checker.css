@@ -1,4 +1,61 @@
 /* チラつきチェッカーの画面 */
+/* このツールの見た目(サイト共通の配色を、ツールに合わせて置き換える): チラつきチェッカー: 計測器の画面(方眼紙と緑のインク / 暗い所は蛍光の緑)。数字は等幅 */
+:root {
+  --primary: #1f6b3a;
+  --on-primary: #ffffff;
+  --primary-container: #d4ead9;
+  --on-primary-container: #0f3d20;
+  --secondary-container: #dfeee2;
+  --on-secondary-container: #1d3b27;
+  --tertiary: #a34a17;
+  --on-tertiary: #ffffff;
+  --surface: #f4f7f2;
+  --on-surface: #17201a;
+  --on-surface-variant: #44524a;
+  --surface-container-low: #edf2ec;
+  --surface-container: #e6ede5;
+  --surface-container-high: #dde6dc;
+  --outline: #6f7d74;
+  --outline-variant: #c2cec5;
+}
+:root[data-theme='dark'] {
+  --primary: #5ef08f;
+  --on-primary: #00391a;
+  --primary-container: #0f4d2a;
+  --on-primary-container: #b8ffd0;
+  --secondary-container: #17301f;
+  --on-secondary-container: #c9ecd3;
+  --tertiary: #ffb347;
+  --on-tertiary: #4a2800;
+  --surface: #0b120e;
+  --on-surface: #d6f5df;
+  --on-surface-variant: #9fbfaa;
+  --surface-container-low: #101a14;
+  --surface-container: #14211a;
+  --surface-container-high: #1b2b22;
+  --outline: #6e8c79;
+  --outline-variant: #2c4234;
+}
+html,
+body {
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Hiragino Sans', 'Yu Gothic', sans-serif;
+}
+/* 方眼紙の目(8px ごとの細い線) */
+.content {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--primary) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--primary) 7%, transparent) 1px, transparent 1px);
+  background-size: 8px 8px;
+}
+output,
+.value,
+.num,
+[class*='value'],
+[class*='freq'] {
+  font-family: 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
 .content {
   flex-direction: column;
   padding: 16px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);

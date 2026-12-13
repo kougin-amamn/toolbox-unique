@@ -1,4 +1,57 @@
 /* ビート解析の画面 */
+/* このツールの見た目(サイト共通の配色を、ツールに合わせて置き換える): ビート解析: クラブの照明(マゼンタとシアンの光)。太い字、拍の光はにじむ */
+:root {
+  --primary: #c2187a;
+  --on-primary: #ffffff;
+  --primary-container: #ffd8ea;
+  --on-primary-container: #5a0036;
+  --secondary-container: #ece3fb;
+  --on-secondary-container: #3b2b55;
+  --tertiary: #00788d;
+  --on-tertiary: #ffffff;
+  --surface: #faf6ff;
+  --on-surface: #1b1424;
+  --on-surface-variant: #574a66;
+  --surface-container-low: #f4eefc;
+  --surface-container: #eee6f9;
+  --surface-container-high: #e6dcf4;
+  --outline: #7b6e8c;
+  --outline-variant: #d2c7e0;
+}
+:root[data-theme='dark'] {
+  --primary: #ff4fae;
+  --on-primary: #4a0029;
+  --primary-container: #6a0f44;
+  --on-primary-container: #ffd8ea;
+  --secondary-container: #2a1f3d;
+  --on-secondary-container: #e6d8ff;
+  --tertiary: #3be4ff;
+  --on-tertiary: #00363f;
+  --surface: #0e0a16;
+  --on-surface: #efe6ff;
+  --on-surface-variant: #c4b5d9;
+  --surface-container-low: #161021;
+  --surface-container: #1b1428;
+  --surface-container-high: #251c35;
+  --outline: #8e7fa6;
+  --outline-variant: #3a2f4d;
+}
+html,
+body {
+  font-family: 'Avenir Next', Futura, 'Helvetica Neue', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+}
+.screen-title,
+.panel-title,
+.stats dd {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+/* 拍の光は、にじんで光る */
+.pulse-dot {
+  box-shadow:
+    0 0 24px color-mix(in srgb, var(--primary) 70%, transparent),
+    0 0 60px color-mix(in srgb, var(--tertiary) 35%, transparent);
+}
 .content {
   flex-direction: column;
   padding: 16px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);

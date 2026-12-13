@@ -71,6 +71,8 @@ resource: tools/flicker-checker/
 
 ### 2.3 デザイン
 
+- このツールの見た目(2026-12-13。`flicker-checker.css` の頭): 計測器の画面: 方眼紙の地と緑のインク(ダークは黒地に蛍光の緑)、注意は琥珀色、数字は等幅。ライトとダークの両方を持つ。
+
 - 映像は高さを画面の3分の1(最大 260px)に抑え、結果を同じ画面で見られるようにする。
 - 判定の面の色: 検出なし `--secondary-container`、弱い `--tertiary`、強い `--primary-container`。文字でも判定を書く(色だけに頼らない)。
 - 縞の小窓は計算で描く白黒なので、テーマに合わせない。グラフは `--primary`・`--tertiary`・`--outline-variant` で描く。
@@ -149,3 +151,7 @@ resource: tools/flicker-checker/
 - チャットで作った単独の版を、smartools の型(`common/`・ToolKit・ログ・多言語・設定シート)に作り直した。
 - Chromium の偽のカメラ(緑の地に動く図形)を「チラつきあり」と誤判定したので、揺れが画面全体にあるかの判定(`isSpread`)を足した。縞の位相を 20 通りずらしても、2〜40 本の縞は全部検出することを確かめた。
 - 確かめた事: `node tests/core.js`、`node tests/smoke.js tools/flicker-checker`、`node tests/scenarios/flicker-checker.js`(偽のカメラ・日本語と英語)、画面の撮影(ライト・ダーク・設定シート)。本物の照明での判定は実機で要確認(T-07)。
+
+### 2026-12-13(見た目)
+
+- 利用者の「各々のサービス毎に適したサービスのデザインに」を受け、このツールの見た目を付けた(2.3)。
