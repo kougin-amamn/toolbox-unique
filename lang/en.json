@@ -25,7 +25,6 @@
     "menu": "Menu",
     "showMenu": "Show menu (header)",
     "environment": "Environment",
-    "colorTheme": "Color theme",
     "theme": "Theme",
     "themeLabel": "Theme: {名前}",
     "light": "Light",

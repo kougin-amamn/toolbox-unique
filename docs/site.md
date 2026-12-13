@@ -20,7 +20,7 @@ resource: "index-data.json"
 ├── common/               共通部品(ここにだけ置き、ツールにコピーしない)
 │   ├── log.js            全ページ・最初に読む: ログ・log.step・押下の自動ログ
 │   ├── env.js            全ページ: 端末・ブラウザ・接続の判定(window.Env)
-│   ├── site.css / site.js / themes.json   全ページ: 配色・ヘッダ・テーマ・カラーテーマ・環境情報・デバッグ画面
+│   ├── site.css / site.js   全ページ: 配色・ヘッダ・テーマ・環境情報・デバッグ画面
 │   ├── tool.css / tool-kit.js             ツールだけ: 土台・ToolKit・設定シート・戻るボタン
 │   └── device.js         ツールだけ: 端末の機能(tool-kit.js が読む。HTML に書かない)
 ├── tools/<slug>/         ツールごと(slug は英小文字とハイフン)
@@ -44,7 +44,7 @@ resource: "index-data.json"
 
 ランチャーと一覧ページは `log.js` → `env.js` → `site.js`(tool-kit.js は読まない)。
 
-読み込み確認(ひな形にある `(window.ToolKit && window.ToolKit.media) || …`、ランチャーと一覧は `window.log || …`)は、共通ファイルが読めない時(スマホでファイルを直接開いた時など)に画面の先頭へ案内を出すだけ([design/page-base.md](./design/page-base.md))。ヘッダのテーマ・デバッグ・カラーテーマ・環境情報のボタンは `site.js` が足すので HTML に書かない。
+読み込み確認(ひな形にある `(window.ToolKit && window.ToolKit.media) || …`、ランチャーと一覧は `window.log || …`)は、共通ファイルが読めない時(スマホでファイルを直接開いた時など)に画面の先頭へ案内を出すだけ([design/page-base.md](./design/page-base.md))。ヘッダのテーマ・デバッグ・環境情報のボタンは `site.js` が足すので HTML に書かない。
 
 ## 一覧(index-data.json)
 

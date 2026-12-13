@@ -1,5 +1,4 @@
-/* 全ページ共通のテーマ(起動時は時間帯で決め、ボタンでライト⇄ダーク)・カラーテーマ(themes.json から選び全ページで共有)・
-   環境情報の画面・埋め込み表示(?embed=1)・ヘッダを隠すページのつまみ・デバッグ画面(eruda)。ログは log.js、環境の判定は env.js(どちらも先に読む)。ページ側で編集しない */
+/* 全ページ共通のテーマ(起動時は時間帯で決め、ボタンでライト⇄ダーク)・環境情報の画面・埋め込み表示(?embed=1)・ヘッダを隠すページのつまみ・デバッグ画面(eruda)。ログは log.js、環境の判定は env.js(どちらも先に読む)。ページ側で編集しない */
 (function () {
   'use strict';
   /* ログは log.js が用意する。読めなかった時も画面が動くよう、何もしないログで代わりにする */
@@ -10,7 +9,7 @@
   }
 
   /* ヘッダのボタン
-     テーマ・カラーテーマ・環境情報・デバッグの4つは HTML に書かず、ここで足す(並びは 環境情報・カラー・テーマ・デバッグ)。
+     テーマ・環境情報・デバッグの3つは HTML に書かず、ここで足す(並びは 環境情報・テーマ・デバッグ)。
      押下は log.js の自動ログに任せ、名前を data-log に固定する(テーマの文字は状態で変わるため) */
   var bar = document.querySelector('.site-bar');
 
@@ -109,236 +108,6 @@
       log('テーマを「' + N[t] + '」に切り替えました');
     };
 
-  /* カラーテーマ
-     選んだ色はこの端末に保存し、同じサイトの全ページで共有する(保存がない時は site.css の標準の配色)。
-     1テーマは濃い色 main と淡い色 sub の2色。ライトはヘッダ main・ボタン sub、ダークはその逆にして両方の色を使う */
-  var COLOR_KEY = 'site-color',
-    STANDARD = 'standard',
-    colorStyle = null,
-    themes = null;
-  /* themes.json は site.js と同じフォルダ。ページの深さ(tools/〜、launchers/)によらず site.js の場所から求める */
-  var themesUrl = new URL(
-    'themes.json',
-    document.currentScript ? document.currentScript.src : location.href,
-  ).href;
-  function rgb(h) {
-    var n = parseInt(h.slice(1), 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  }
-  /* WCAG の相対輝度。文字色を白と黒のどちらにすると読みやすいかの判定に使う */
-  function lum(h) {
-    var w = [0.2126, 0.7152, 0.0722];
-    return rgb(h).reduce(function (s, v, i) {
-      v /= 255;
-      return s + w[i] * (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-    }, 0);
-  }
-  function textOn(h) {
-    var L = lum(h);
-    return 1.05 / (L + 0.05) >= (L + 0.05) / (lum('#14151c') + 0.05) ? '#ffffff' : '#14151c';
-  }
-  function mix(a, b, t) {
-    var x = rgb(a),
-      y = rgb(b);
-    return (
-      '#' +
-      x
-        .map(function (v, i) {
-          return Math.round(v * t + y[i] * (1 - t))
-            .toString(16)
-            .padStart(2, '0');
-        })
-        .join('')
-    );
-  }
-  /* テーマの色から、M3 の役割のトークンを作る(主・容器・第三・面の薄い色づけ)。
-     ライトは main を主に、ダークは明るい sub を主にする(暗い地の上で見えるように) */
-  function tokens(primary, other, surface, ink) {
-    var list = {
-      '--primary': primary,
-      '--on-primary': textOn(primary),
-      '--primary-container': mix(primary, surface, 0.28),
-      '--on-primary-container': textOn(mix(primary, surface, 0.28)),
-      '--secondary-container': mix(primary, surface, 0.16),
-      '--on-secondary-container': ink,
-      '--tertiary': other,
-      '--on-tertiary': textOn(other),
-      '--surface': mix(primary, surface, 0.03),
-      '--surface-container-low': mix(primary, surface, 0.05),
-      '--surface-container': mix(primary, surface, 0.08),
-      '--surface-container-high': mix(primary, surface, 0.11),
-    };
-    return Object.keys(list)
-      .map(function (k) {
-        return k + ':' + list[k] + ';';
-      })
-      .join('');
-  }
-  function applyColor(c) {
-    if (!c || c.id === STANDARD || !c.main || !c.sub) {
-      if (colorStyle) colorStyle.remove();
-      colorStyle = null;
-      return;
-    }
-    if (!colorStyle) {
-      colorStyle = document.createElement('style');
-      colorStyle.id = 'site-color';
-      document.head.appendChild(colorStyle); /* site.css より後に置き、同じ詳細度で上書きする */
-    }
-    colorStyle.textContent =
-      ':root{' +
-      tokens(c.main, c.sub, '#ffffff', '#1d1b20') +
-      '}:root[data-theme="dark"]{' +
-      tokens(c.sub, c.main, '#141218', '#e6e0e9') +
-      '}';
-  }
-  function savedColor() {
-    try {
-      return JSON.parse(localStorage.getItem(COLOR_KEY) || 'null');
-    } catch (e) {
-      return null;
-    }
-  }
-  var color = savedColor();
-  applyColor(color);
-  /* 別のタブや埋め込んだページも、選び直した色にそろえる */
-  window.addEventListener('storage', function (e) {
-    if (e.key !== COLOR_KEY) return;
-    color = savedColor();
-    applyColor(color);
-  });
-
-  var cbtn = null,
-    menu = null;
-  function loadThemes() {
-    if (themes) return Promise.resolve(themes);
-    var t0 = performance.now();
-    return fetch(themesUrl)
-      .then(function (r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
-      })
-      .then(function (list) {
-        themes = list;
-        log(
-          'カラーテーマの一覧を読み込みました(' +
-            list.length +
-            '件 / ' +
-            Math.round(performance.now() - t0) +
-            'ms)',
-        );
-        return list;
-      });
-  }
-  function choose(t) {
-    log('「カラーテーマ」の「' + t.name + '」ボタンを押下しました');
-    color = { id: t.id, name: t.name, main: t.main, sub: t.sub };
-    applyColor(color);
-    try {
-      if (t.id === STANDARD) localStorage.removeItem(COLOR_KEY);
-      else localStorage.setItem(COLOR_KEY, JSON.stringify(color));
-    } catch (e) {
-      log.warn('カラーテーマの保存に失敗しました(このページだけ切り替えます)', e);
-    }
-    menu.querySelectorAll('.color-item').forEach(function (b) {
-      b.setAttribute('aria-pressed', String(b.dataset.id === t.id));
-    });
-    log('カラーテーマを「' + t.name + '」に切り替えました');
-  }
-  function buildMenu(list) {
-    var box = menu.querySelector('.color-list'),
-      now = color ? color.id : STANDARD;
-    box.textContent = '';
-    list.forEach(function (t) {
-      var b = document.createElement('button'),
-        chip = document.createElement('span'),
-        name = document.createElement('span');
-      b.className = 'color-item';
-      b.type = 'button';
-      b.dataset.id = t.id;
-      b.setAttribute('aria-pressed', String(t.id === now));
-      chip.className = 'color-chip';
-      chip.style.background = 'linear-gradient(135deg,' + t.main + ' 50%,' + t.sub + ' 50%)';
-      name.textContent = t.no + ' ' + t.name;
-      b.append(chip, name);
-      b.onclick = function () {
-        choose(t);
-      };
-      box.appendChild(b);
-    });
-    /* 保存済みのテーマの色が themes.json で変わっていたら、新しい色にそろえる */
-    var cur =
-      color &&
-      list.filter(function (t) {
-        return t.id === color.id;
-      })[0];
-    if (cur && (cur.main !== color.main || cur.sub !== color.sub)) choose(cur);
-  }
-  function closeMenu(why) {
-    if (!menu || menu.hidden) return;
-    menu.hidden = true;
-    cbtn.setAttribute('aria-expanded', 'false');
-    log('カラーテーマの選択を閉じました' + (why ? '(' + why + ')' : ''));
-  }
-  function openMenu() {
-    menu.style.top = bar.getBoundingClientRect().bottom + 6 + 'px';
-    menu.hidden = false;
-    cbtn.setAttribute('aria-expanded', 'true');
-    log('カラーテーマの選択を開きました');
-    loadThemes().then(
-      function (list) {
-        buildMenu(list);
-        var sel = menu.querySelector('[aria-pressed="true"]');
-        if (sel) sel.focus();
-      },
-      function (e) {
-        menu.querySelector('.color-list').innerHTML =
-          '<p class="color-msg">一覧を読み込めませんでした。https で配信したページで開いてください。</p>';
-        log.warn('カラーテーマの一覧の読み込みに失敗しました', e);
-      },
-    );
-  }
-  /* ヘッダのテーマボタンの前にカラーボタンを足す(ヘッダのあるページだけ)。
-     ボタンの押下は log.js の自動ログ、色の一覧は並びが特殊なので自動ログを止めてここで書く */
-  if (bar) {
-    cbtn = addHeaderButton(
-      'colorBtn',
-      'カラーテーマ',
-      '<path d="M12 3a9 9 0 1 0 0 18c1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2a1.7 1.7 0 0 1 1.3-2.9H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11.5" r=".6"/><circle cx="10" cy="7.5" r=".6"/><circle cx="15" cy="7.5" r=".6"/>',
-      tbtn,
-      true,
-      'site.colorTheme',
-    );
-
-    menu = document.createElement('div');
-    menu.className = 'color-menu';
-    menu.id = 'colorMenu';
-    menu.hidden = true;
-    menu.dataset.log = 'off';
-    menu.setAttribute('role', 'dialog');
-    menu.setAttribute('aria-label', 'カラーテーマ');
-    menu.dataset.i18nLabel = 'site.colorTheme';
-    menu.innerHTML =
-      '<p class="color-menu-title" data-i18n="site.colorTheme">カラーテーマ</p><div class="color-list"></div>';
-    document.body.appendChild(menu);
-    cbtn.setAttribute('aria-controls', menu.id);
-
-    cbtn.onclick = function () {
-      if (menu.hidden) openMenu();
-      else closeMenu();
-    };
-    document.addEventListener('click', function (e) {
-      if (!menu.hidden && !menu.contains(e.target) && !cbtn.contains(e.target))
-        closeMenu('外側を押下');
-    });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !menu.hidden) {
-        closeMenu('Escapeキー');
-        cbtn.focus();
-      }
-    });
-  }
-
   /* 環境情報
      ヘッダの「i」ボタンで、この端末・ブラウザの情報を表示する(端末の外には送らない)。開くたびに最新の値を読み直す */
   var ibtn = null,
@@ -409,20 +178,20 @@
         'px)',
     );
   }
-  /* カラーボタンの前に足す(ヘッダのあるページだけ。env.js が読めない時は出さない)。
+  /* テーマボタンの前に足す(ヘッダのあるページだけ。env.js が読めない時は出さない)。
      ボタンの押下は log.js の自動ログ、中の表は自動ログを止める */
   if (bar && Env) {
     ibtn = addHeaderButton(
       'infoBtn',
       '環境情報',
       '<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".7"/>',
-      cbtn || tbtn,
+      tbtn,
       true,
       'site.environment',
     );
 
     imenu = document.createElement('div');
-    imenu.className = 'color-menu info-menu';
+    imenu.className = 'header-menu info-menu';
     imenu.id = 'infoMenu';
     imenu.hidden = true;
     imenu.dataset.log = 'off';
@@ -430,7 +199,7 @@
     imenu.setAttribute('aria-label', '環境情報');
     imenu.dataset.i18nLabel = 'site.environment';
     imenu.innerHTML =
-      '<p class="color-menu-title" data-i18n="site.environment">環境情報</p><dl class="info-list"></dl>';
+      '<p class="header-menu-title" data-i18n="site.environment">環境情報</p><dl class="info-list"></dl>';
     document.body.appendChild(imenu);
     ibtn.setAttribute('aria-controls', imenu.id);
 

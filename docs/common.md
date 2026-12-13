@@ -15,7 +15,7 @@ resource: "common/"
 | --- | --- | --- |
 | `log.js` | 全ページ(最初) | ログ・`log.step`・`log.started`・`log.MSG` / `log.format`・ボタンとリンクの押下の自動ログ(後半) |
 | `env.js` | 全ページ | `window.Env`: OS・ブラウザ・端末名・`requireSecure`・`canVibrate`・環境情報の行 |
-| `site.css` / `site.js` / `themes.json` | 全ページ | 配色のトークン、ヘッダ、テーマ、カラーテーマ、環境情報、デバッグ画面、埋め込み表示 |
+| `site.css` / `site.js` | 全ページ | 配色のトークン、ヘッダ、テーマ、環境情報、デバッグ画面、埋め込み表示 |
 | `tool.css` / `tool-kit.js` | ツールだけ | ページの土台、`window.ToolKit`(`esc`)、設定シート、ランチャーへ戻るボタン |
 | `device.js` | ツールだけ(`tool-kit.js` が読む。HTML に書かない) | 端末の機能を `ToolKit` に足す: 振動・コピー・カメラとマイク・ライト・センサー([design/device.md](./design/device.md)) |
 | `i18n.js` / `press.js` | 全ページ(`site.js` が読む。HTML に書かない) | 画面の文の言語([design/i18n.md](./design/i18n.md))/ 押した時の波紋([design/m3-expressive.md](./design/m3-expressive.md))。`data-texts` のボタンの幅そろえは `tool-kit.js` |
@@ -56,11 +56,11 @@ log('カメラを開始しました(背面 / ' + ToolKit.media.size(stream.getVi
 ## site.js がすること
 
 - **テーマ:** 開いた時だけ時刻で決める(18時〜6時はダーク)。ヘッダのボタンでライト⇄ダークを切り替える(保存しない)。`data-theme` を必ず書く。
-- **カラーテーマ:** 一覧は `themes.json`(`id`・`no`・`name`・`main`・`sub`。`standard` が標準の配色)。選んだ物は `localStorage['site-color']` に保存し、同じアドレスの全ページで共有する。`--accent`・`--func`・`--fn-bg`(と `-fg`)だけを上書きする。
+- **カラーテーマは無い:** このサイトは独自の配色(案A 紺紫×ミント)だけを使い、利用者が配色を選ぶ機能は置かない(2026-12-13。[log.md](./log.md))。
 - **環境情報:** `Env.rows()` の12行(OS・ブラウザ・画面(縦×横)・画面の倍率・表示領域(縦×横)・向き・https・通信・言語・タイムゾーン・振動・保存領域)を出す。テーマの行は無い。開くたびに読み直す。起動時の環境のログは出さない。
 - **デバッグ画面:** ボタンを押した時に eruda を読み、それまでの履歴を出し直す。
 - **埋め込み表示**(`?embed=1`): ヘッダを隠し、テーマは親に合わせる(今は使うページが無い)。
-- **ヘッダのボタン:** 環境情報・カラーテーマ・テーマ・デバッグの4つは `site.js` が `addHeaderButton` で足す(HTML に書かない)。名前は固定の `data-log`。全ページに足すボタンも同じ関数で足す(中の表だけ `data-log="off"`、外を押すか Escape で閉じる、ほかの吹き出しを閉じる)。
+- **ヘッダのボタン:** 環境情報・テーマ・デバッグの3つは `site.js` が `addHeaderButton` で足す(HTML に書かない)。名前は固定の `data-log`。全ページに足すボタンも同じ関数で足す(中の表だけ `data-log="off"`、外を押すか Escape で閉じる、ほかの吹き出しを閉じる)。
 - `site.css`: トークン、`box-sizing`、`[hidden]{display:none!important}`、ヘッダ(ランチャーの英名を小さく重ねる `.site-bar h1 .en`)、吹き出し、埋め込み表示。
 
 ## tool-kit.js のほか

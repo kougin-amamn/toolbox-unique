@@ -45,8 +45,7 @@ function pagesOf(args) {
         const w = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
         if (w[0] > w[1]) problems.push('横にはみ出しています(' + w[0] + 'px)');
         const ids = await page.$$eval('.site-bar > button', (b) => b.map((e) => e.id).join(' '));
-        if (!/infoBtn colorBtn themeBtn dbgBtn$/.test(ids))
-          problems.push('ヘッダのボタンの並びが ' + ids);
+        if (!/infoBtn themeBtn dbgBtn$/.test(ids)) problems.push('ヘッダのボタンの並びが ' + ids);
         /* ヘッダを隠しているツール(つまみで引き出す)は、先に出す */
         if (await page.$('.bar-handle')) {
           await page.click('.bar-handle');
