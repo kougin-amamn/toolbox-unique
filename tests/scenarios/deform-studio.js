@@ -1,6 +1,6 @@
 /* デフォルメ工房の通し試験(docs/design/deform-studio.md の T-05)。見本で結果が出る、設定を変えると処理し直す、
    ゆがみを置く・戻す(押す・キーボード)、表示の切り替え、保存、壊れた画像の案内を、日本語と英語で確かめる。
-   使い方: node tests/scenarios/deform-studio.js */
+   境界線の表示も確かめる。使い方: node tests/scenarios/deform-studio.js */
 const { launch, report, splitErrors } = require('../lib/harness');
 
 const PAGE = 'tools/deform-studio/deform-studio.html';
@@ -47,6 +47,16 @@ async function viewSignature(page) {
       await page.click('[data-view="source"]');
       const sourceView = await viewSignature(page);
       if (resultView === sourceView) problems.push(`${locale}: 結果が元の画像と同じ`);
+
+      /* 境界線: 形の種類ごとの数が出る */
+      await page.click('[data-view="shape"]');
+      const legend = await page.$$eval('#legend span', (e) => e.map((x) => x.textContent));
+      if (legend.length !== 5 || !/\d/.test(legend[0]))
+        problems.push(`${locale}: 境界線の凡例が ${legend.join(',')}`);
+      if ((await viewSignature(page)) === resultView)
+        problems.push(`${locale}: 境界線の絵が結果と同じ`);
+      await page.click('[data-view="source"]');
+      if (!(await page.isHidden('#legend'))) problems.push(`${locale}: 元の画像で凡例が出たまま`);
 
       /* 設定を変えると処理し直す */
       await page.$eval('#simplify', (input) => {

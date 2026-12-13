@@ -18,6 +18,25 @@
     'area',
     'mergeColor',
     'edge',
+    'strength',
+    'gap',
+    'smoothing',
+    'corner',
+    'minLength',
+    'lineError',
+    'arcError',
+    'curveError',
+    'lineBias',
+    'arcBias',
+    'join',
+  ];
+  /* 境界線の絵の色(形の種類。deform-studio-geometry.js の色と同じ) */
+  var LEGEND = [
+    ['直線', '#c93136', 'lines'],
+    ['円弧', '#1e68d5', 'arcs'],
+    ['ベジェ', '#008450', 'curves'],
+    ['固定した角', '#f98f0c', 'corners'],
+    ['補った所', '#b51cc1', 'repairs'],
   ];
   var WAIT_MS = 250, // 設定を変えてから処理し直すまで
     MOVE = 0.025; // 矢印キーで動かす量(画像の幅・高さに対して)
@@ -25,6 +44,8 @@
   var image = null,
     source = null, // 処理の大きさに縮めた元の画像(ImageData)
     result = null,
+    diagnostic = null,
+    stats = null,
     view = 'result',
     lineColor = 'ink',
     warpMode = 'enlarge',
@@ -101,7 +122,7 @@
     var ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(image, 0, 0, width, height);
     source = ctx.getImageData(0, 0, width, height);
-    result = null;
+    result = diagnostic = stats = null;
     process();
   }
 
@@ -151,8 +172,9 @@
         return;
       }
       result = new ImageData(data.pixels, source.width, source.height);
-      var ms = Math.round(performance.now() - started),
-        stats = data.stats;
+      diagnostic = new ImageData(data.diagnostic, source.width, source.height);
+      stats = data.stats;
+      var ms = Math.round(performance.now() - started);
       $('status').textContent = say('できました({幅}×{高さ} / {時間}ms)', {
         幅: source.width,
         高さ: source.height,
@@ -175,6 +197,14 @@
           stats.regions +
           ' / 統合 ' +
           stats.merged +
+          ' / 補完 ' +
+          stats.repairs +
+          ' / 直線 ' +
+          stats.lines +
+          ' / 円弧 ' +
+          stats.arcs +
+          ' / ベジェ ' +
+          stats.curves +
           ' / ゆがみ ' +
           points.length +
           ' / ' +
@@ -201,11 +231,13 @@
     if (!source) return;
     var canvas = $('view'),
       marks = $('marks'),
-      shown = view === 'source' || !result ? source : result;
+      shown = view === 'source' ? source : view === 'shape' ? diagnostic : result;
+    shown = shown || source;
     canvas.width = marks.width = source.width;
     canvas.height = marks.height = source.height;
     canvas.getContext('2d').putImageData(shown, 0, 0);
     drawMarks();
+    showLegend();
     $('frame').classList.toggle('placing', view === 'source');
     $('warpHint').textContent = say(
       view === 'source'
@@ -213,6 +245,22 @@
         : '「元の画像」を表示して、ゆがめたい所を押します。',
     );
     $('undoBtn').disabled = $('clearBtn').disabled = !points.length;
+  }
+
+  /* 境界線を表示している時だけ、形の種類ごとの数を色見本と一緒に出す */
+  function showLegend() {
+    var legend = $('legend');
+    legend.hidden = view !== 'shape' || !stats;
+    if (legend.hidden) return;
+    legend.replaceChildren.apply(
+      legend,
+      LEGEND.map(function (item) {
+        var span = document.createElement('span');
+        span.style.borderLeftColor = item[1];
+        span.textContent = say(item[0]) + ' ' + stats[item[2]];
+        return span;
+      }),
+    );
   }
 
   function cssColor(name) {
@@ -316,7 +364,7 @@
     run++;
     stopWorker();
     clearTimeout(timer);
-    image = source = result = null;
+    image = source = result = diagnostic = stats = null;
     show('start');
   });
 

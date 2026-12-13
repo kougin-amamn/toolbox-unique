@@ -70,6 +70,9 @@
               元の画像
             </button>
             <button class="chip" type="button" data-view="result" aria-pressed="true">結果</button>
+            <button class="chip" type="button" data-view="shape" aria-pressed="false">
+              境界線
+            </button>
           </div>
           <div class="stage">
             <div
@@ -83,6 +86,7 @@
             </div>
           </div>
           <p class="status" id="status" role="status"></p>
+          <p class="legend" id="legend" hidden></p>
           <p class="sub" id="statsText"></p>
           <div class="actions">
             <button class="pill primary" id="saveBtn" type="button" disabled>PNG で保存</button>
@@ -114,9 +118,24 @@
                 min="0"
                 max="10"
                 step="1"
-                value="2"
+                value="1"
                 data-unit=""
                 aria-label="形の単純さ"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>デフォルメの強さ</span><output id="strengthValue"></output
+              ></span>
+              <input
+                id="strength"
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value="50"
+                data-unit="%"
+                aria-label="デフォルメの強さ"
               />
             </label>
             <label class="slider">
@@ -127,7 +146,7 @@
                 min="0"
                 max="8"
                 step="0.5"
-                value="3"
+                value="4"
                 data-unit=""
                 aria-label="線の太さ"
               />
@@ -311,9 +330,160 @@
                 aria-label="境界を残す強さ"
               />
             </label>
+            <h3 class="group-title">切れ目補完・形状近似</h3>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>切れ目を補う最大の幅</span><output id="gapValue"></output
+              ></span>
+              <input
+                id="gap"
+                type="range"
+                min="0"
+                max="8"
+                step="1"
+                value="0"
+                data-unit=" px"
+                aria-label="切れ目を補う最大の幅"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>輪郭の平滑化</span><output id="smoothingValue"></output
+              ></span>
+              <input
+                id="smoothing"
+                type="range"
+                min="0"
+                max="5"
+                step="1"
+                value="2"
+                data-unit=" px"
+                aria-label="輪郭の平滑化"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>角を残す向きの変化</span><output id="cornerValue"></output
+              ></span>
+              <input
+                id="corner"
+                type="range"
+                min="15"
+                max="100"
+                step="5"
+                value="35"
+                data-unit="°"
+                aria-label="角を残す向きの変化"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>分割の基準の長さ</span><output id="minLengthValue"></output
+              ></span>
+              <input
+                id="minLength"
+                type="range"
+                min="4"
+                max="24"
+                step="2"
+                value="10"
+                data-unit=" px"
+                aria-label="分割の基準の長さ"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>直線の許容誤差</span><output id="lineErrorValue"></output
+              ></span>
+              <input
+                id="lineError"
+                type="range"
+                min="0.5"
+                max="5"
+                step="0.5"
+                value="1.5"
+                data-unit=" px"
+                aria-label="直線の許容誤差"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>円弧の許容誤差</span><output id="arcErrorValue"></output
+              ></span>
+              <input
+                id="arcError"
+                type="range"
+                min="0.5"
+                max="5"
+                step="0.5"
+                value="2"
+                data-unit=" px"
+                aria-label="円弧の許容誤差"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>ベジェの許容誤差</span><output id="curveErrorValue"></output
+              ></span>
+              <input
+                id="curveError"
+                type="range"
+                min="0.5"
+                max="5"
+                step="0.5"
+                value="1"
+                data-unit=" px"
+                aria-label="ベジェの許容誤差"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>直線の優先度</span><output id="lineBiasValue"></output
+              ></span>
+              <input
+                id="lineBias"
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value="80"
+                data-unit="%"
+                aria-label="直線の優先度"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>円弧の優先度</span><output id="arcBiasValue"></output
+              ></span>
+              <input
+                id="arcBias"
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value="70"
+                data-unit="%"
+                aria-label="円弧の優先度"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>つなぎ目のなめらかさ</span><output id="joinValue"></output
+              ></span>
+              <input
+                id="join"
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value="80"
+                data-unit="%"
+                aria-label="つなぎ目のなめらかさ"
+              />
+            </label>
             <p class="sub left">
-              画素の値は長辺 640 px
-              の時の値です。平滑化・減色・領域統合は「輪郭工房」の処理を使っています。
+              色数・面積・形の単純さ・線の太さは長辺 640 px
+              の時の値、切れ目補完と形状近似の値は処理の解像度の画素です。平滑化・減色・領域統合・切れ目補完・形状近似は「輪郭工房」の処理を使っています。
             </p>
           </details>
         </section>

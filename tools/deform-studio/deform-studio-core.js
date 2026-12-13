@@ -1,8 +1,14 @@
 /* デフォルメ工房の計算(DOM を使わない)。Worker と Node の試験から使う。
-   ゆがみ → バイラテラル → OKLab 減色 → 領域統合 → 形の単純化 → 輪郭線。
-   平滑化・減色・領域統合は、利用者の「輪郭工房」(pipeline.js)の計算を、名前を整えて使う */
+   ゆがみ → バイラテラル → OKLab 減色 → 領域統合 → 形の単純化 → 切れ目の補完 → 形状近似 → 輪郭線。
+   平滑化・減色・領域統合は、利用者の「輪郭工房」(pipeline.js)の計算を、名前を整えて使う。
+   切れ目の補完・形状近似・線を図形のまま描くのは deform-studio-geometry.js(DeformGeometry) */
 (function (root) {
   'use strict';
+
+  var G =
+    typeof module !== 'undefined' && module.exports
+      ? require('./deform-studio-geometry')
+      : root.DeformGeometry;
 
   var BASE_SIZE = 640; // 設定の画素の値は、長辺 640 の時の値
   var MAX_ENLARGE = 0.7, // これより強いと、ゆがみが折り返す
@@ -426,104 +432,6 @@
     return { labels: best, second: second, mix: mix };
   }
 
-  /* ---- 輪郭線 ---- */
-
-  /* 1 次元の二乗距離変換(Felzenszwalb と Huttenlocher)。点の無い所は FAR。nearest に一番近い点の位置を入れる */
-  var FAR = 1e20;
-  function distance1d(f, n, d, nearest, v, z) {
-    var k = 0;
-    v[0] = 0;
-    z[0] = -Infinity;
-    z[1] = Infinity;
-    for (var q = 1; q < n; q++) {
-      var s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
-      while (s <= z[k]) {
-        k--;
-        s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
-      }
-      k++;
-      v[k] = q;
-      z[k] = s;
-      z[k + 1] = Infinity;
-    }
-    k = 0;
-    for (q = 0; q < n; q++) {
-      while (z[k + 1] < q) k++;
-      d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
-      nearest[q] = v[k];
-    }
-  }
-
-  /* 境い目(4 近傍に別の色がある画素。透明な所との境は除く)からの距離と、一番近い境い目の画素の位置 */
-  function distancesOf(labels, width, height) {
-    var size = labels.length,
-      squared = new Float64Array(size),
-      rows = new Int32Array(size),
-      nearest = new Int32Array(size),
-      longest = Math.max(width, height),
-      f = new Float64Array(longest),
-      d = new Float64Array(longest),
-      at = new Int32Array(longest),
-      v = new Int32Array(longest),
-      z = new Float64Array(longest + 1),
-      border = new Uint8Array(size);
-    for (var y = 0; y < height; y++)
-      for (var x = 0; x < width; x++) {
-        var p = y * width + x,
-          own = labels[p];
-        if (own < 0) continue;
-        var others = [
-          x > 0 ? p - 1 : -1,
-          x + 1 < width ? p + 1 : -1,
-          y > 0 ? p - width : -1,
-          y + 1 < height ? p + width : -1,
-        ];
-        for (var n = 0; n < 4; n++)
-          if (others[n] >= 0 && labels[others[n]] >= 0 && labels[others[n]] !== own) border[p] = 1;
-      }
-    /* 縦の向き */
-    for (x = 0; x < width; x++) {
-      for (y = 0; y < height; y++) f[y] = border[y * width + x] ? 0 : FAR;
-      distance1d(f, height, d, at, v, z);
-      for (y = 0; y < height; y++) {
-        squared[y * width + x] = d[y];
-        rows[y * width + x] = at[y];
-      }
-    }
-    /* 横の向き */
-    var distances = new Float32Array(size);
-    for (y = 0; y < height; y++) {
-      for (x = 0; x < width; x++) f[x] = squared[y * width + x];
-      distance1d(f, width, d, at, v, z);
-      for (x = 0; x < width; x++) {
-        p = y * width + x;
-        var far = d[x] >= FAR / 2;
-        distances[p] = far ? Infinity : Math.sqrt(d[x]);
-        nearest[p] = far ? -1 : rows[y * width + at[x]] * width + at[x];
-      }
-    }
-    return { distances: distances, nearest: nearest, border: border };
-  }
-
-  /* 境い目の画素ごとの「線の色に使う色」: 自分と隣のうち暗い方(OKLab の L が小さい方) */
-  function inkLabelsOf(labels, palette, width, height, border) {
-    var ink = new Int32Array(labels.length).fill(-1);
-    for (var p = 0; p < labels.length; p++) {
-      if (!border[p]) continue;
-      var x = p % width,
-        own = labels[p],
-        darkest = own,
-        others = [x > 0 ? p - 1 : -1, x + 1 < width ? p + 1 : -1, p - width, p + width];
-      for (var n = 0; n < 4; n++) {
-        var q = others[n];
-        if (q < 0 || q >= labels.length || labels[q] < 0) continue;
-        if (palette[labels[q]][0] < palette[darkest][0]) darkest = labels[q];
-      }
-      ink[p] = darkest;
-    }
-    return ink;
-  }
-
   /* 面の濃い色: OKLab の明るさを 0.35 倍、彩りを少し上げる */
   function darkOf(lab) {
     return rgbOf(lab[0] * 0.35, lab[1] * 1.1, lab[2] * 1.1);
@@ -531,13 +439,16 @@
 
   /* ---- 全部の工程 ---- */
 
+  /* settings の形状近似の値(smoothing・minLength・各誤差)は処理の解像度の画素のまま(輪郭工房と同じ)。
+     色数・面積・単純さ・線の太さは長辺 640 換算 */
   function processImage(pixels, width, height, settings) {
     var started = Date.now(),
       size = width * height,
       scale = Math.max(width, height) / BASE_SIZE,
       warped = warpedOf(pixels, width, height, settings.points || []),
       alpha = new Uint8Array(size),
-      original = new Float32Array(size * 3);
+      original = new Float32Array(size * 3),
+      mask = new Uint8Array(size);
     for (var p = 0; p < size; p++) {
       alpha[p] = warped[p * 4 + 3];
       if (alpha[p])
@@ -557,44 +468,52 @@
       colors = palette.map(function (c) {
         return rgbOf(c[0], c[1], c[2]);
       }),
-      darks = palette.map(darkOf),
-      line = settings.line * scale,
-      edges = line > 0 ? distancesOf(simple.labels, width, height) : null,
-      ink = edges ? inkLabelsOf(simple.labels, palette, width, height, edges.border) : null,
-      out = new Uint8ClampedArray(size * 4);
-    for (p = 0; p < size; p++) {
-      if (!alpha[p] || simple.labels[p] < 0) continue;
-      var a = colors[simple.labels[p]],
-        b = colors[simple.second[p]],
-        m = simple.mix[p],
-        r = a[0] * (1 - m) + b[0] * m,
-        g = a[1] * (1 - m) + b[1] * m,
-        bl = a[2] * (1 - m) + b[2] * m;
-      if (edges) {
-        var cover = Math.max(0, Math.min(1, line / 2 - edges.distances[p]));
-        if (cover > 0) {
-          var color = INK;
-          if (settings.lineColor === 'dark') {
-            var near = edges.nearest[p];
-            color = darks[near >= 0 && ink[near] >= 0 ? ink[near] : simple.labels[p]];
-          }
-          r = r * (1 - cover) + color[0] * cover;
-          g = g * (1 - cover) + color[1] * cover;
-          bl = bl * (1 - cover) + color[2] * cover;
+      bridged = G.bridgedOf(simple.labels, width, height, mask, settings.gap || 0),
+      fit = G.reconstructedOf(
+        bridged.output,
+        width,
+        height,
+        mask,
+        colors,
+        alpha,
+        settings,
+        bridged.changed,
+      ),
+      out = fit.pixels,
+      line = settings.line * scale;
+    if (line > 0) {
+      /* 透明な所との境い目には線を引かない */
+      var strokes = fit.strokes.filter(function (s) {
+          return s.left >= 0 && s.right >= 0;
+        }),
+        darks = palette.map(darkOf),
+        stroked = G.strokedOf(strokes, width, height, line);
+      for (p = 0; p < size; p++) {
+        var cover = stroked.cover[p];
+        if (!cover || !alpha[p]) continue;
+        var color = INK;
+        if (settings.lineColor === 'dark') {
+          var stroke = strokes[stroked.owner[p]];
+          color =
+            darks[palette[stroke.left][0] < palette[stroke.right][0] ? stroke.left : stroke.right];
         }
+        for (var c = 0; c < 3; c++)
+          out[p * 4 + c] = out[p * 4 + c] * (1 - cover) + color[c] * cover;
       }
-      out[p * 4] = r;
-      out[p * 4 + 1] = g;
-      out[p * 4 + 2] = bl;
-      out[p * 4 + 3] = alpha[p];
     }
     return {
       pixels: out,
       warped: warped,
+      diagnostic: fit.diagnostic,
       stats: {
         colors: palette.length,
         regions: merged.regions,
         merged: merged.merged,
+        repairs: bridged.changed.length,
+        lines: fit.counts[0],
+        arcs: fit.counts[1],
+        curves: fit.counts[2],
+        corners: fit.cornerCount,
         ms: Date.now() - started,
       },
     };
@@ -609,7 +528,6 @@
     quantizedOf: quantizedOf,
     mergedOf: mergedOf,
     simplifiedOf: simplifiedOf,
-    distancesOf: distancesOf,
     processImage: processImage,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

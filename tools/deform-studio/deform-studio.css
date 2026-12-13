@@ -294,3 +294,23 @@ details.panel summary {
 .pill:disabled {
   opacity: 0.45;
 }
+.group-title {
+  margin: 8px 0 0;
+  font-size: var(--type-title-small);
+  font-weight: 500;
+  color: var(--on-surface-variant);
+}
+/* 境界線の凡例。色は形の種類を表す見本の色(テーマに合わせない) */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: var(--type-body-small);
+  color: var(--on-surface);
+}
+.legend span {
+  padding-left: 6px;
+  border-left: 5px solid;
+}
