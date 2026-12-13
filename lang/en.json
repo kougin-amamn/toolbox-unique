@@ -452,7 +452,8 @@
         "円弧": "Arcs",
         "ベジェ": "Béziers",
         "固定した角": "Fixed corners",
-        "補った所": "Filled gaps"
+        "補った所": "Filled gaps",
+        "線のなめらかさ": "Line smoothness"
       }
     }
   },

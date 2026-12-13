@@ -19,6 +19,7 @@
     'mergeColor',
     'edge',
     'strength',
+    'curve',
     'gap',
     'smoothing',
     'corner',

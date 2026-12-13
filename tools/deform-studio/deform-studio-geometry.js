@@ -195,11 +195,30 @@
     return points;
   }
 
-  /* 境い目の点の並びを、角で区切ってから、直線・円弧・ベジェの並びに分ける(動的計画法) */
-  function approximatedOf(raw, settings, corners) {
+  /* 折れ線の角を切り落とす(Chaikin の方法。1 回で各辺の 1/4 と 3/4 の点に置き換える)。閉じていない時は両端を残す */
+  function roundedOf(path, closed) {
+    if (path.length < 3) return path;
+    const out = closed ? [] : [path[0]],
+      count = closed ? path.length - 1 : path.length - 1;
+    for (let i = 0; i < count; i++) {
+      const a = path[i],
+        b = path[i + 1];
+      if (closed || i > 0) out.push(mixOf(a, b, 0.25));
+      if (closed || i < count - 1) out.push(mixOf(a, b, 0.75));
+    }
+    if (closed) out.push(out[0]);
+    else out.push(lastOf(path));
+    return out;
+  }
+
+  /* 境い目の点の並びを、角で区切ってから、直線・円弧・ベジェの並びに分ける(動的計画法)。
+     loop は、分かれ道に触れずに 1 周した線(始めの点も角を切ってよい) */
+  function approximatedOf(raw, settings, corners, loop) {
     const last = raw.length - 1;
     if (last < 4) return [{ type: 0, path: raw }];
-    const radius = settings.smoothing;
+    const curve = settings.curve || 0,
+      radius = settings.smoothing + Math.round(curve / 25),
+      cornerAngle = settings.corner + curve * 0.6;
     const points = raw.map((p, i) => {
       const r = Math.min(radius, i, last - i);
       if (!r) return p;
@@ -218,7 +237,7 @@
     for (let i = span; i <= last - span; i++) {
       const angle = Math.abs(turnOf(points[i - span], points[i], points[i + span]));
       const local = Math.abs(turnOf(raw[i - 2], raw[i], raw[i + 2]));
-      if (angle > (settings.corner * Math.PI) / 180 && local > 0.68) {
+      if (angle > (cornerAngle * Math.PI) / 180 && local > 0.68) {
         if (angle > best) {
           best = angle;
           peak = i;
@@ -278,7 +297,17 @@
       }
       const pieces = [];
       for (let i = nodes.length - 1; i > 0; i = dp[i].from) pieces.push(dp[i].piece);
-      segments.push(...pieces.reverse());
+      pieces.reverse();
+      /* 線のなめらかさ: 角と角の間の形を 1 本の折れ線にまとめ、角を切り落とす(Chaikin)。両端(角・分かれ道)は動かさない */
+      const rounds = curve > 0 ? Math.min(3, 1 + Math.floor(curve / 34)) : 0;
+      if (rounds) {
+        let path = [];
+        for (const piece of pieces)
+          for (let i = path.length ? 1 : 0; i < piece.path.length; i++) path.push(piece.path[i]);
+        const closed = loop && cuts.length === 2;
+        for (let r = 0; r < rounds; r++) path = roundedOf(path, closed);
+        segments.push({ type: 2, path });
+      } else segments.push(...pieces);
     }
     return segments;
   }
@@ -368,7 +397,7 @@
         links[v] &= ~(1 << ((dir + 2) % 4));
         raw.push({ x: v % stride, y: Math.floor(v / stride) });
       } while (v !== start && !stops[v] && links[v]);
-      const pieces = approximatedOf(raw, settings, corners);
+      const pieces = approximatedOf(raw, settings, corners, v === start && !stops[start]);
       const path = [];
       for (const { type, path: piece } of pieces) {
         counts[type] += type === 0 ? piece.length - 1 : 1;
@@ -381,6 +410,14 @@
       for (let v = 0; v < links.length; v++) if (stops[v] === pass) while (links[v]) trace(v);
     for (const p of corners) dot(p.x, p.y, [249, 143, 12, 255], 1);
     for (const p of changed) dot(p % w, Math.floor(p / w), [181, 28, 193, 255], 1);
+    /* 線をなめらかにすると、近い 2 本の線の左右が入れ替わり、行の途中から違う色が続くことがある。
+       その画素の周り(3×3)に無い色は使わず、元の色にする */
+    function isNear(label, x, y) {
+      for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j++)
+        for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++)
+          if (labels[j * w + i] === label) return true;
+      return false;
+    }
     const pixels = new Uint8ClampedArray(w * h * 4);
     for (let y = 0; y < h; y++) {
       const sums = new Float32Array(w * 3);
@@ -393,7 +430,7 @@
           const x = k >> 1,
             p = y * w + x;
           if (!alpha[p]) continue;
-          const color = rgb[current < 0 || mask[p] ? labels[p] : current];
+          const color = rgb[current < 0 || mask[p] || !isNear(current, x, y) ? labels[p] : current];
           for (let c = 0; c < 3; c++) sums[3 * x + c] += color[c] / 4;
         }
       }
@@ -446,7 +483,7 @@
     return { cover, owner };
   }
 
-  const api = { bridgedOf, fittedPieceOf, approximatedOf, reconstructedOf, strokedOf };
+  const api = { bridgedOf, fittedPieceOf, roundedOf, approximatedOf, reconstructedOf, strokedOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DeformGeometry = api;
 })(typeof self !== 'undefined' ? self : this);

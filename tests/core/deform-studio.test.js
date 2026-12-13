@@ -174,6 +174,55 @@ function bordersOf(labels, w, h) {
   );
   a.deepStrictEqual(Array.from(fit.pixels.slice(0, 4)), [255, 255, 255, 255], '外は白');
 
+  /* 線のなめらかさ: 角を切ると点が増え、両端は動かず、折れ曲がりが小さくなる */
+  const zigzag = [
+    { x: 0, y: 0 },
+    { x: 10, y: 10 },
+    { x: 20, y: 0 },
+    { x: 30, y: 10 },
+  ];
+  const rounded = G.roundedOf(zigzag, false);
+  a.strictEqual(rounded.length, 6, '角を切ると点が増える(両端と、内側の辺ごとに 2 つ)');
+  a.deepStrictEqual(
+    [rounded[0], rounded[rounded.length - 1]],
+    [zigzag[0], zigzag[3]],
+    '両端は動かない',
+  );
+  const sharpest = (path) =>
+    Math.max(
+      ...path.slice(1, -1).map((q, i) => {
+        const p0 = path[i],
+          p2 = path[i + 2];
+        return Math.abs(Math.atan2(q.y - p0.y, q.x - p0.x) - Math.atan2(p2.y - q.y, p2.x - q.x));
+      }),
+    );
+  a.ok(sharpest(rounded) < sharpest(zigzag), '折れ曲がりが小さくなる');
+  const ring = G.roundedOf(
+    [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+      { x: 0, y: 0 },
+    ],
+    true,
+  );
+  a.deepStrictEqual(ring[0], ring[ring.length - 1], '閉じた線は閉じたまま');
+  const smooth = G.reconstructedOf(
+    disc,
+    W,
+    H,
+    new Uint8Array(W * H),
+    rgb,
+    alpha,
+    Object.assign({}, FIT, { curve: 100 }),
+    [],
+  );
+  a.strictEqual(smooth.strokes.length, 1, 'なめらかにしても線は 1 本');
+  a.ok(
+    smooth.strokes[0].path.every((q) => Math.abs(Math.hypot(q.x - 30, q.y - 30) - 18) < 1.2),
+    'なめらかにしても線は円の上',
+  );
+
   /* 線を塗る: 縦の線分(x = 10)を太さ 4 で塗ると、中心が 2 以内の 4 列が塗られる */
   const stroked = G.strokedOf(
     [
