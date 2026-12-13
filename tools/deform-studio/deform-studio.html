@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>
+      デフォルメ工房 | 写真やイラストを、形を単純に・輪郭を太く・一部を大きくしてデフォルメする
+    </title>
+    <meta
+      name="description"
+      content="画像を平らな色の面に分け、境い目をなめらかな曲線にして細かい凹凸を消し、太い輪郭線を引きます。選んだ所を大きく・小さくゆがめて、形を誇張することもできます。処理はブラウザの中だけで行います。"
+    />
+    <meta
+      property="og:title"
+      content="デフォルメ工房 | 写真やイラストを、形を単純に・輪郭を太く・一部を大きくしてデフォルメする"
+    />
+    <meta
+      property="og:description"
+      content="画像を平らな色の面に分け、境い目をなめらかな曲線にして細かい凹凸を消し、太い輪郭線を引きます。選んだ所を大きく・小さくゆがめて、形を誇張することもできます。処理はブラウザの中だけで行います。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:image" content="../../og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./app-icon-deform-studio.svg" />
+    <link rel="stylesheet" href="../../common/site.css" />
+    <link rel="stylesheet" href="../../common/tool.css" />
+    <link rel="stylesheet" href="./deform-studio.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "デフォルメ工房",
+        "alternateName": ["Deform Studio"],
+        "description": "画像を平らな色の面に分け、境い目をなめらかな曲線にして細かい凹凸を消し、太い輪郭線を引きます。選んだ所を大きく・小さくゆがめて、形を誇張することもできます。処理はブラウザの中だけで行います。",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any (Webブラウザ)",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "JPY"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-bar">
+      <img src="./app-icon-deform-studio.svg" alt="" />
+      <h1 style="margin: 0; font: inherit; flex: 1">デフォルメ工房</h1>
+    </header>
+    <main class="content">
+      <div class="app">
+        <section class="screen" id="startScreen">
+          <h2 class="screen-title">画像を、デフォルメします</h2>
+          <p class="lead">
+            色を平らな面にまとめ、形を単純にして太い輪郭線を引きます。選んだ所を大きく・小さくゆがめて、形を誇張することもできます。
+          </p>
+          <label class="pill primary file-button" id="fileLabel">
+            画像を選ぶ
+            <input id="fileInput" type="file" accept="image/*" />
+          </label>
+          <button class="chip" id="sampleBtn" type="button">見本で試す</button>
+          <p class="status" id="startStatus" role="status"></p>
+          <p class="note">画像は端末の外に送りません。</p>
+        </section>
+
+        <section class="screen" id="workScreen" hidden>
+          <div class="chips" role="group" aria-label="表示">
+            <button class="chip" type="button" data-view="source" aria-pressed="false">
+              元の画像
+            </button>
+            <button class="chip" type="button" data-view="result" aria-pressed="true">結果</button>
+          </div>
+          <div class="stage">
+            <div
+              class="frame"
+              id="frame"
+              tabindex="0"
+              aria-label="画像。元の画像を表示している時は、押すとゆがみを置きます。矢印キーで動かし、Enter で置きます"
+            >
+              <canvas id="view" aria-label="表示している画像"></canvas>
+              <canvas class="overlay" id="marks" aria-hidden="true"></canvas>
+            </div>
+          </div>
+          <p class="status" id="status" role="status"></p>
+          <p class="sub" id="statsText"></p>
+          <div class="actions">
+            <button class="pill primary" id="saveBtn" type="button" disabled>PNG で保存</button>
+            <button class="pill" id="otherBtn" type="button">別の画像</button>
+          </div>
+
+          <section class="panel">
+            <h2 class="panel-title">デフォルメ</h2>
+            <label class="slider">
+              <span class="slider-head"><span>色数</span><output id="colorsValue"></output></span>
+              <input
+                id="colors"
+                type="range"
+                min="3"
+                max="20"
+                step="1"
+                value="9"
+                data-unit=" 色"
+                aria-label="色数"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>形の単純さ</span><output id="simplifyValue"></output
+              ></span>
+              <input
+                id="simplify"
+                type="range"
+                min="0"
+                max="10"
+                step="1"
+                value="2"
+                data-unit=""
+                aria-label="形の単純さ"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"><span>線の太さ</span><output id="lineValue"></output></span>
+              <input
+                id="line"
+                type="range"
+                min="0"
+                max="8"
+                step="0.5"
+                value="3"
+                data-unit=""
+                aria-label="線の太さ"
+              />
+            </label>
+            <div class="row">
+              <span>線の色</span>
+              <div class="chips" role="group" aria-label="線の色">
+                <button class="chip" type="button" data-line-color="ink" aria-pressed="true">
+                  黒
+                </button>
+                <button class="chip" type="button" data-line-color="dark" aria-pressed="false">
+                  面の濃い色
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h2 class="panel-title">形の誇張(ゆがみ)</h2>
+            <p class="sub left" id="warpHint">「元の画像」を表示して、ゆがめたい所を押します。</p>
+            <div class="chips" role="group" aria-label="ゆがみの向き">
+              <button class="chip" type="button" data-warp="enlarge" aria-pressed="true">
+                大きく
+              </button>
+              <button class="chip" type="button" data-warp="shrink" aria-pressed="false">
+                小さく
+              </button>
+            </div>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>範囲</span><output id="warpRadiusValue"></output
+              ></span>
+              <input
+                id="warpRadius"
+                type="range"
+                min="5"
+                max="40"
+                step="1"
+                value="18"
+                data-unit="%"
+                aria-label="範囲"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>強さ</span><output id="warpStrengthValue"></output
+              ></span>
+              <input
+                id="warpStrength"
+                type="range"
+                min="10"
+                max="100"
+                step="5"
+                value="60"
+                data-unit=""
+                aria-label="強さ"
+              />
+            </label>
+            <div class="actions">
+              <button class="pill" id="undoBtn" type="button" disabled>1つ戻す</button>
+              <button class="pill" id="clearBtn" type="button" disabled>全部消す</button>
+            </div>
+          </section>
+
+          <details class="panel" id="detailPanel">
+            <summary class="panel-title">細かい設定</summary>
+            <label class="slider">
+              <span class="slider-head"><span>処理の解像度(長辺)</span></span>
+              <select id="resolution" aria-label="処理の解像度(長辺)">
+                <option value="420">420 px</option>
+                <option value="640" selected>640 px</option>
+                <option value="960">960 px</option>
+                <option value="1280">1280 px</option>
+              </select>
+            </label>
+            <label class="check"
+              ><input id="bilateral" type="checkbox" checked /> 平滑化(バイラテラルフィルタ)</label
+            >
+            <label class="slider">
+              <span class="slider-head"
+                ><span>平滑化の直径</span><output id="diameterValue"></output
+              ></span>
+              <input
+                id="diameter"
+                type="range"
+                min="3"
+                max="15"
+                step="2"
+                value="7"
+                data-unit=" px"
+                aria-label="平滑化の直径"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>空間の距離</span><output id="spaceValue"></output
+              ></span>
+              <input
+                id="space"
+                type="range"
+                min="1"
+                max="9"
+                step="0.5"
+                value="2.5"
+                data-unit=" px"
+                aria-label="空間の距離"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>平滑化する色差</span><output id="rangeValue"></output
+              ></span>
+              <input
+                id="range"
+                type="range"
+                min="1"
+                max="25"
+                step="1"
+                value="5"
+                data-unit=""
+                aria-label="平滑化する色差"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>平滑化の回数</span><output id="passesValue"></output
+              ></span>
+              <input
+                id="passes"
+                type="range"
+                min="1"
+                max="3"
+                step="1"
+                value="1"
+                data-unit=" 回"
+                aria-label="平滑化の回数"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>小さな面を消す面積</span><output id="areaValue"></output
+              ></span>
+              <input
+                id="area"
+                type="range"
+                min="0"
+                max="300"
+                step="5"
+                value="60"
+                data-unit=" px²"
+                aria-label="小さな面を消す面積"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>統合する色差の上限</span><output id="mergeColorValue"></output
+              ></span>
+              <input
+                id="mergeColor"
+                type="range"
+                min="1"
+                max="35"
+                step="1"
+                value="13"
+                data-unit=""
+                aria-label="統合する色差の上限"
+              />
+            </label>
+            <label class="slider">
+              <span class="slider-head"
+                ><span>境界を残す強さ</span><output id="edgeValue"></output
+              ></span>
+              <input
+                id="edge"
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value="55"
+                data-unit=""
+                aria-label="境界を残す強さ"
+              />
+            </label>
+            <p class="sub left">
+              画素の値は長辺 640 px
+              の時の値です。平滑化・減色・領域統合は「輪郭工房」の処理を使っています。
+            </p>
+          </details>
+        </section>
+      </div>
+    </main>
+    <script src="../../common/log.js"></script>
+    <script src="../../common/env.js"></script>
+    <script src="../../common/site.js"></script>
+    <script src="../../common/tool-kit.js"></script>
+    <script>
+      (window.ToolKit && window.ToolKit.media) ||
+        document.body.insertAdjacentHTML(
+          'afterbegin',
+          '<p style="margin:16px;padding:12px 14px;border-radius:12px;background:#fdecec;color:#c93a3a;font:14px/1.6 sans-serif">共通ファイル(common/)を読み込めませんでした。https で配信したページ(または http://127.0.0.1 のローカルサーバー)で開いてください。</p>',
+        );
+    </script>
+    <script src="./deform-studio.js"></script>
+  </body>
+</html>
