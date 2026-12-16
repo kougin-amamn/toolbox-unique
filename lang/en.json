@@ -39,7 +39,10 @@
     "language": "Language",
     "languageTip": "Language: {名前} (tap for {次})",
     "themeTip": "Theme: {名前} (tap for {次})",
-    "backTo": "Back to {名前}"
+    "backTo": "Back to {名前}",
+    "otherTools": "Other tools",
+    "allTools": "All tools",
+    "toolsLoadFailed": "Could not load the list."
   },
   "list": {
     "title": "All tools",

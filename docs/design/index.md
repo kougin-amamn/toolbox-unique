@@ -19,6 +19,7 @@
 * [チラつきチェッカー](./flicker-checker.md) - 照明のチラつき(フリッカー)をカメラの縞模様で調べる(tools/flicker-checker)
 * [筆跡診断](./handwriting-diagnosis.md) - 画面に書いた字の書き方を測り、書き癖カルテ・筆跡鑑定の項目・筆跡診断を出す(設計中)
 * [印象派アトリエ](./impressionist.md) - 写真から光・色・形の流れを読み取り、筆触を重ねて印象派風の絵に描き直す(設計中)
+* [ほかの道具への切り替え](./tool-switcher.md) - ツールのページのヘッダから、別の道具へ直接移る(common/tool-kit.js)
 * [ビート解析](./beat-analyzer.md) - 曲の拍の時刻とテンポを自前の解析で求め、再生に合わせた光・波形・テンポの変化・拍の一覧で見せる(tools/beat-analyzer)
 * [デフォルメ工房](./deform-studio.md) - 画像を平らな色の面にし、形を単純に・輪郭線を太く・選んだ所を大きく(小さく)ゆがめてデフォルメする(tools/deform-studio)
 

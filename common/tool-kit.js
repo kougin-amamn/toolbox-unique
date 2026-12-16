@@ -1,4 +1,5 @@
-/* ツールのページ共通の部品(window.ToolKit)。文字の無害化・設定シート・ランチャーへ戻るボタン。ランチャーでは読まない。
+/* ツールのページ共通の部品(window.ToolKit)。文字の無害化・設定シート・ランチャーへ戻るボタン・ほかの道具への切り替え。
+   ランチャーでは読まない。
    端末の機能(振動・コピー・カメラとマイク・ライト・センサー)は device.js にあり、最後にここから読み込む */
 (function (root) {
   'use strict';
@@ -103,6 +104,134 @@
     });
   }
   initBack();
+
+  /* ほかの道具への切り替え(docs/design/tool-switcher.md): ヘッダの「ほかの道具」で、一覧(index-data.json)の道具を
+     アイコンと名前で並べ、押すとその道具へ移る。今の道具は印を付けて押せなくする。一覧は初めて開いた時に読む */
+  function initSwitcher() {
+    var bar = document.querySelector('.site-bar'),
+      script = document.querySelector('script[src*="common/tool-kit.js"]');
+    if (!bar || !script || document.documentElement.classList.contains('embed')) return;
+    var site = new URL('../', script.src),
+      here = (location.pathname.match(/\/tools\/([^/]+)\//) || [])[1],
+      say = function (key, fallback) {
+        return window.I18n ? I18n.t(key, null, fallback) : fallback;
+      };
+    var button = document.createElement('button');
+    button.className = 'dbg-btn';
+    button.id = 'toolsBtn';
+    button.type = 'button';
+    button.dataset.log = 'ほかの道具';
+    button.dataset.i18nLabel = 'site.otherTools';
+    button.title = 'ほかの道具';
+    button.setAttribute('aria-label', 'ほかの道具');
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('aria-controls', 'toolsMenu');
+    button.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>';
+    bar.insertBefore(
+      button,
+      document.getElementById('infoBtn') || document.getElementById('themeBtn'),
+    );
+
+    var menu = document.createElement('nav');
+    menu.className = 'header-menu tools-menu';
+    menu.id = 'toolsMenu';
+    menu.hidden = true;
+    menu.setAttribute('aria-label', 'ほかの道具');
+    menu.dataset.i18nLabel = 'site.otherTools';
+    menu.innerHTML =
+      '<p class="header-menu-title" data-i18n="site.otherTools">ほかの道具</p><ul class="tools-list"></ul>' +
+      '<a class="tools-all" data-i18n="site.allTools" href="' +
+      new URL('index.html', site).href +
+      '">道具の一覧へ</a>';
+    document.body.appendChild(menu);
+    var list = menu.querySelector('.tools-list'),
+      loaded = null;
+
+    function fill(tools) {
+      list.replaceChildren();
+      tools.forEach(function (t, i) {
+        var item = document.createElement('li'),
+          link = document.createElement(t.slug === here ? 'span' : 'a'),
+          icon = document.createElement('img'),
+          name = document.createElement('span');
+        icon.src = new URL('tools/' + t.slug + '/app-icon-' + t.slug + '.svg', site).href;
+        icon.alt = '';
+        icon.width = icon.height = 36;
+        name.textContent = say('tools.' + t.slug + '.title', t.slug);
+        link.className = 'tools-item';
+        if (t.slug === here) link.setAttribute('aria-current', 'page');
+        else {
+          link.href = new URL('tools/' + t.slug + '/' + t.slug + '.html', site).href;
+          item.dataset.logGroup = '道具の切り替え ' + (i + 1);
+        }
+        link.append(icon, name);
+        item.appendChild(link);
+        list.appendChild(item);
+      });
+    }
+    function load() {
+      loaded =
+        loaded ||
+        fetch(new URL('index-data.json', site))
+          .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          })
+          .then(function (tools) {
+            fill(tools);
+            return tools;
+          })
+          .catch(function (e) {
+            loaded = null;
+            log.warn('道具の一覧を読めませんでした', e);
+            list.innerHTML = '';
+            var note = document.createElement('li');
+            note.className = 'tools-note';
+            note.textContent = say('site.toolsLoadFailed', '一覧を読めませんでした。');
+            list.appendChild(note);
+          });
+      return loaded;
+    }
+    function close() {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+    }
+    button.addEventListener('click', function () {
+      if (!menu.hidden) return close();
+      menu.style.top = bar.getBoundingClientRect().bottom + 6 + 'px';
+      menu.hidden = false;
+      button.setAttribute('aria-expanded', 'true');
+      load().then(function () {
+        var first = menu.querySelector('a');
+        if (first && document.activeElement === button) first.focus();
+      });
+    });
+    document.addEventListener('click', function (e) {
+      if (!menu.hidden && !menu.contains(e.target) && !button.contains(e.target)) close();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !menu.hidden) {
+        close();
+        /* ヘッダを隠すページでは Escape でヘッダも隠れる(site.js)ので、その時はつまみへ戻す */
+        var html = document.documentElement,
+          handle = document.querySelector('.bar-handle');
+        if (handle && html.classList.contains('bar-hidden') && !html.classList.contains('bar-open'))
+          handle.focus();
+        else button.focus();
+      }
+    });
+    /* 言語が変わった時(読み終えた時)は名前を出し直す */
+    document.addEventListener('i18n-ready', function () {
+      if (loaded)
+        loaded.then(function (tools) {
+          if (tools) fill(tools);
+        });
+    });
+  }
+  initSwitcher();
 
   /* 文字が変わるボタン(開始 → 停止 → 再開 など)の幅をそろえる。data-texts="開始|停止|再開" の中でいちばん長い文の幅を
      最小の幅にし、押して文字が変わってもボタンが伸び縮みしないようにする。言語を読み終えた時・画面の大きさが変わった時に測り直す */

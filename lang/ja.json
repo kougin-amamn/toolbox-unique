@@ -22,7 +22,10 @@
     "language": "言語",
     "languageTip": "表示の言語: {名前}(押すと{次})",
     "themeTip": "テーマ: {名前}(押すと{次})",
-    "backTo": "{名前}へ戻る"
+    "backTo": "{名前}へ戻る",
+    "otherTools": "ほかの道具",
+    "allTools": "道具の一覧へ",
+    "toolsLoadFailed": "一覧を読めませんでした。"
   },
   "list": {
     "title": "ツール一覧",

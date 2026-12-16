@@ -16,7 +16,7 @@ resource: "common/"
 | `log.js` | 全ページ(最初) | ログ・`log.step`・`log.started`・`log.MSG` / `log.format`・ボタンとリンクの押下の自動ログ(後半) |
 | `env.js` | 全ページ | `window.Env`: OS・ブラウザ・端末名・`requireSecure`・`canVibrate`・環境情報の行 |
 | `site.css` / `site.js` | 全ページ | 配色のトークン、ヘッダ、テーマ、環境情報、デバッグ画面、埋め込み表示 |
-| `tool.css` / `tool-kit.js` | ツールだけ | ページの土台、`window.ToolKit`(`esc`)、設定シート、ランチャーへ戻るボタン |
+| `tool.css` / `tool-kit.js` | ツールだけ | ページの土台、`window.ToolKit`(`esc`)、設定シート、ランチャーへ戻るボタン、ほかの道具への切り替え([design/tool-switcher.md](./design/tool-switcher.md)) |
 | `device.js` | ツールだけ(`tool-kit.js` が読む。HTML に書かない) | 端末の機能を `ToolKit` に足す: 振動・コピー・カメラとマイク・ライト・センサー([design/device.md](./design/device.md)) |
 | `i18n.js` / `press.js` | 全ページ(`site.js` が読む。HTML に書かない) | 画面の文の言語([design/i18n.md](./design/i18n.md))/ 押した時の波紋([design/m3-expressive.md](./design/m3-expressive.md))。`data-texts` のボタンの幅そろえは `tool-kit.js` |
 | `tool-usage.js` | ツール(tool-kit.js が読む)と一覧(index.html) | ツールを開いた日時と回数の記録(この端末だけ)と、一覧の並べ替え(`window.ToolUsage`)。設計は [design/tool-sort.md](./design/tool-sort.md) |
