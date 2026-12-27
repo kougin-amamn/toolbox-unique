@@ -331,4 +331,19 @@ function bordersOf(labels, w, h) {
   for (let k = 0; k < both.length; k++) diff = Math.max(diff, Math.abs(both[k] - steps[k]));
   a.ok(diff < 130, `置いた順に重ねた結果と同じ(画素の補間の差だけ: ${diff})`);
   a.notDeepStrictEqual(both, C.warpedOf(px, w, h, [p2, p1]), '順番を変えると結果も変わる');
+
+  /* ゆがみで透明との境を補間しても、見えている色と透明度を保つ */
+  const points = [{ x: 0, y: 0.5, radius: 1, strength: -0.8 }];
+  const settings = { points, colors: 2, bilateral: false, area: 0, simplify: 0, line: 0 };
+  for (const hidden of [0, 255]) {
+    const edge = imageOf(2, 1, (x) => (x === 0 ? [32, 96, 160] : [hidden, hidden, hidden, 0]));
+    const { pixels } = C.processImage(edge, 2, 1, settings);
+    a.deepStrictEqual(Array.from(pixels), [32, 96, 160, 198, 0, 0, 0, 0]);
+  }
+  const partial = imageOf(2, 1, (x) => (x === 0 ? [0, 0, 0] : [255, 0, 0, 128]));
+  a.deepStrictEqual(
+    Array.from(C.warpedOf(partial, 2, 1, points).slice(0, 4)),
+    [32, 0, 0, 226],
+    '半透明な色はアルファの割合で混ぜる',
+  );
 }
