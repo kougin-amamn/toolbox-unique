@@ -1,18 +1,20 @@
-/* 物理演算の砂時計の描画(window.HourglassRenderer)。WebGL2 を直接使う。動かない木と背景は1回だけ描いて取っておき、
+/* 砂時計の描画(window.HourglassRenderer)。WebGL2 を直接使う。動かない木と背景は1回だけ描いて取っておき、
    毎回描くのは砂とガラスだけにして軽くする。HourglassCore の latheMeshOf で立体を作る */
 (function (root) {
   'use strict';
 
-  /* 画面に入る範囲(中心からの幅と高さ)。canvas の縦横比もこれに合わせる */
+  /* 砂時計が入る範囲(中心からの幅と高さ)と、横に倒した時に要る範囲 */
   const HALF_WIDTH = 173,
     HALF_HEIGHT = 315,
-    ASPECT = HALF_WIDTH / HALF_HEIGHT;
-  /* 描く細かさ。重い端末では下の段へ落とす(画面の倍率の上限と、計算の1粒を何粒の砂に見せるか) */
+    BODY_WIDTH = 158,
+    BODY_HEIGHT = 292;
+  /* 描く細かさ。重い端末では下の段へ落とす(画面の倍率の上限と、細かい砂の数の割合) */
   const QUALITY_LEVELS = [
-    { ratio: 2, grains: 25 },
-    { ratio: 1.5, grains: 16 },
-    { ratio: 1, grains: 10 },
+    { ratio: 2, grains: 1 },
+    { ratio: 1.5, grains: 0.6 },
+    { ratio: 1, grains: 0.4 },
   ];
+  const MAX_PIXELS = 1.8e6;
 
   const HEAD = `#version 300 es
 precision highp float;
@@ -27,19 +29,22 @@ float square(float x){return x*x;}
     HEAD +
     `out vec2 uv;
 void main(){uv=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(uv*2.-1.,0.,1.);}`;
-  const PROJECTION = `vec4 projectionOf(vec3 v){return vec4(v.x/${HALF_WIDTH}.,-v.y/${HALF_HEIGHT}.,-v.z/420.,1.);}
+  /* view は、画面の半分に入る幅と高さ、中心を上下にずらす量 */
+  const PROJECTION = `uniform vec3 view;
+vec4 projectionOf(vec3 v){return vec4(v.x/view.x,view.z-v.y/view.y,-v.z/420.,1.);}
 `;
 
+  /* 撮影台の背景。端は page の色に溶かし、canvas の外とつながって見えるようにする */
   const BACKDROP_FRAGMENT =
     FRAGMENT_HEAD +
-    `in vec2 uv;
+    `in vec2 uv;uniform vec3 view;uniform vec3 page;uniform float lift;
 void main(){
- float fall=length((uv-vec2(.44,.65))*1.05);
- vec3 c=mix(vec3(.94,.92,.875),vec3(.66,.63,.57),smoothstep(.18,.92,fall));
- c+=vec3(.035,.032,.025)*exp(-square((uv.y-.15)/.12)-square((uv.x-.52)/.55));
- float contact=exp(-square((uv.x-.51)/.40)-square((uv.y-.054)/.014));
- float halo=exp(-square((uv.x-.58)/.46)-square((uv.y-.052)/.033));
- outColor=vec4(c*(1.-.29*contact-.11*halo),1.);
+ vec2 p=vec2((uv.x*2.-1.)*view.x,(uv.y*2.-1.-view.z)*view.y);
+ float glow=exp(-square((p.x+20.)/190.)-square((p.y-70.)/300.));
+ float contact=exp(-square(p.x/135.)-square((p.y+284.)/9.));
+ float halo=exp(-square((p.x-22.)/165.)-square((p.y+286.)/22.));
+ vec3 c=mix(page,vec3(.945,.925,.88),glow*.85)*(1.-(.30*contact+.12*halo)*lift);
+ outColor=vec4(mix(c,page,smoothstep(.72,1.,abs(uv.x*2.-1.))),1.);
 }`;
 
   const MESH_VERTEX =
@@ -91,14 +96,14 @@ void main(){outColor=vec4(texture(colorMap,uv).rgb,1.);gl_FragDepth=texture(dept
   const SAND_VERTEX =
     HEAD +
     PROJECTION +
-    `in vec4 particle;uniform float pixelWidth;uniform mat3 camera;uniform float grains;out float size;out float tone;
+    `in vec4 particle;uniform float unitPixels;uniform mat3 camera;uniform float grains;out float size;out float tone;
 void main(){
  tone=fract(sin(float(gl_VertexID)*19.137+23.4)*43758.5453);
  size=abs(particle.w);vec3 center=vec3(particle.x,particle.y-256.,particle.z);
  if(grains>1.){
   float k=float(gl_InstanceID),h=1.-2.*(k+.5)/grains,side=sqrt(max(0.,1.-h*h)),a=k*2.399963+tone*6.283185;
   float s=fract(tone*31.7+k*.618);
-  center+=size*(particle.w<0.?vec3(cos(a)*.42*s,(k/grains-.48)*9.+tone,sin(a)*.42*s):(.66+.18*s)*vec3(side*cos(a),h,side*sin(a)));
+  center+=size*(particle.w<0.?vec3(cos(a)*.42*s,(k/grains-.48)*7.+tone,sin(a)*.42*s):(.66+.18*s)*vec3(side*cos(a),h,side*sin(a)));
   if(particle.w<0.)center.y=max(center.y,-10.);
   size*=(.27+.045*fract(tone*9.7+k*.37))*sqrt(25./grains);
   tone=fract(tone+k*.173);
@@ -106,7 +111,7 @@ void main(){
  // 器の底と天井は丸く絞られているので、砂もそれに合わせて寄せる
  float y=center.y+256.;
  center.xz*=.86-.21*exp(-pow(min(y-42.,470.-y)/31.,2.));size*=.89;
- gl_Position=projectionOf(camera*center);gl_PointSize=max(1.,size*2.*pixelWidth/${HALF_WIDTH * 2}.);
+ gl_Position=projectionOf(camera*center);gl_PointSize=max(1.,size*2.*unitPixels);
 }`;
   const SAND_FRAGMENT =
     FRAGMENT_HEAD +
@@ -140,8 +145,34 @@ void main(){
  outColor=vec4(mix(c,vec3(.48,.53,.54),exp(-square((facing-.20)/.095))*.24),1.);
 }`;
 
-  /* canvas に描く物を作る。parts は physics-hourglass-model.json の中身。WebGL2 が無い時は null を返す */
-  function createRenderer(canvas, parts, capacity) {
+  /* 3×3 の行列(列ごとに並べる)。axis のまわりに angle だけ回す */
+  function matrixOf([x, y, z], angle) {
+    const c = Math.cos(angle),
+      s = Math.sin(angle),
+      t = 1 - c;
+    return [
+      t * x * x + c,
+      t * x * y + s * z,
+      t * x * z - s * y,
+      t * x * y - s * z,
+      t * y * y + c,
+      t * y * z + s * x,
+      t * x * z + s * y,
+      t * y * z - s * x,
+      t * z * z + c,
+    ];
+  }
+  function productOf(a, b) {
+    return a.map(
+      (value, i) =>
+        a[i % 3] * b[i - (i % 3)] +
+        a[(i % 3) + 3] * b[i - (i % 3) + 1] +
+        a[(i % 3) + 6] * b[i - (i % 3) + 2],
+    );
+  }
+
+  /* canvas に描く物を作る。page は canvas の外の色(0〜1 の3つ)。parts は physics-hourglass-model.json の中身。WebGL2 が無い時は null を返す */
+  function createRenderer(canvas, parts, page) {
     const gl = canvas.getContext('webgl2', {
       alpha: false,
       antialias: false,
@@ -212,12 +243,10 @@ void main(){
       glassMeshes = parts.filter((p) => p.material === 'glass').map(createMesh),
       posts = new Float32Array(parts.find((p) => p.material === 'post').at.flat());
 
-    const particles = new Float32Array(capacity * 4),
-      particleBuffer = gl.createBuffer(),
+    const particleBuffer = gl.createBuffer(),
       particleArray = gl.createVertexArray();
     gl.bindVertexArray(particleArray);
     gl.bindBuffer(gl.ARRAY_BUFFER, particleBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, particles.byteLength, gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(sand.attributeOf('particle'));
     gl.vertexAttribPointer(sand.attributeOf('particle'), 4, gl.FLOAT, false, 0, 0);
 
@@ -240,16 +269,23 @@ void main(){
       smoothDepth = gl.createRenderbuffer(),
       samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
 
-    const camera = new Float32Array(9);
-    let level = 0,
-      isKept = false;
+    let look = matrixOf([0, 1, 0], 0),
+      level = 0,
+      isKept = false,
+      hasFrames = false,
+      margins = { top: 0, bottom: 0 };
+    const view = { turn: 0, sizes: new Float32Array(3), unitPixels: 1 };
 
     function resize() {
       const box = canvas.getBoundingClientRect(),
-        ratio = Math.min(window.devicePixelRatio || 1, QUALITY_LEVELS[level].ratio),
-        height = Math.max(2, Math.round(Math.min(box.height, box.width / ASPECT) * ratio)),
-        width = Math.max(2, Math.round(height * ASPECT));
-      if (canvas.width === width && canvas.height === height && isKept) return;
+        ratio = Math.min(
+          window.devicePixelRatio || 1,
+          QUALITY_LEVELS[level].ratio,
+          Math.sqrt(MAX_PIXELS / Math.max(1, box.width * box.height)),
+        ),
+        height = Math.max(2, Math.round(box.height * ratio)),
+        width = Math.max(2, Math.round(box.width * ratio));
+      if (canvas.width === width && canvas.height === height && hasFrames) return;
       canvas.width = width;
       canvas.height = height;
       gl.bindTexture(gl.TEXTURE_2D, colorMap);
@@ -290,19 +326,43 @@ void main(){
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colorMap, 0);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthMap, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      hasFrames = true;
       isKept = false;
     }
 
     /* 見る向き(度)。左右はたて軸まわり、上下は画面の横軸まわり */
     function setCamera(yaw, pitch) {
-      const a = (yaw * Math.PI) / 180,
-        b = (pitch * Math.PI) / 180,
-        c = Math.cos(a),
-        s = Math.sin(a),
-        p = Math.cos(b),
-        q = Math.sin(b);
-      camera.set([c, q * s, -p * s, 0, p, q, s, -q * c, p * c]);
+      look = productOf(
+        matrixOf([1, 0, 0], (pitch * Math.PI) / 180),
+        matrixOf([0, 1, 0], (yaw * Math.PI) / 180),
+      );
       isKept = false;
+    }
+    /* 砂時計を置かない上下の幅(CSS の px) */
+    function setMargins(top, bottom) {
+      margins = { top, bottom };
+      isKept = false;
+    }
+
+    /* 砂時計が枠に収まる大きさを決める。ひっくり返している間は、横に倒れた幅も入るまで小さくする */
+    function fitView(turn) {
+      const box = canvas.getBoundingClientRect(),
+        height = Math.max(1, box.height - margins.top - margins.bottom),
+        side = Math.abs(Math.sin(turn)),
+        up = Math.abs(Math.cos(turn)),
+        still = Math.min(box.width / 2 / HALF_WIDTH, height / 2 / HALF_HEIGHT),
+        turning = Math.min(
+          box.width / 2 / (side * BODY_HEIGHT + up * BODY_WIDTH),
+          height / 2 / (side * BODY_WIDTH + up * BODY_HEIGHT),
+        ),
+        scale = Math.min(still, turning);
+      view.turn = turn;
+      view.unitPixels = (scale * canvas.height) / box.height;
+      view.sizes.set([
+        box.width / 2 / scale,
+        box.height / 2 / scale,
+        1 - (2 * (margins.top + height / 2)) / box.height,
+      ]);
     }
 
     function drawMeshes(program, meshes) {
@@ -313,23 +373,32 @@ void main(){
       });
     }
 
-    function keepStill() {
-      const { width, height } = canvas;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, smoothFrame);
-      gl.viewport(0, 0, width, height);
+    /* 背景と木を、今の描き先へ描く */
+    function drawStill(bodyCamera) {
       gl.disable(gl.BLEND);
       gl.disable(gl.DEPTH_TEST);
       gl.depthMask(true);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       backdrop.use();
+      gl.uniform3fv(backdrop.placeOf('view'), view.sizes);
+      gl.uniform3fv(backdrop.placeOf('page'), page);
+      gl.uniform1f(backdrop.placeOf('lift'), Math.pow(Math.cos(view.turn), 8));
       gl.bindVertexArray(emptyArray);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       wood.use();
-      gl.uniformMatrix3fv(wood.placeOf('camera'), false, camera);
+      gl.uniform3fv(wood.placeOf('view'), view.sizes);
+      gl.uniformMatrix3fv(wood.placeOf('camera'), false, bodyCamera);
       gl.uniform2fv(wood.placeOf('posts'), posts);
       drawMeshes(wood, woodMeshes);
+    }
+
+    /* 背景と木をなめらかに描き、取っておく */
+    function keepStill(bodyCamera) {
+      const { width, height } = canvas;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, smoothFrame);
+      drawStill(bodyCamera);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, smoothFrame);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, keptFrame);
       gl.blitFramebuffer(
@@ -354,41 +423,56 @@ void main(){
       gl.uniform1i(program.placeOf(name), unit);
     }
 
-    /* 1回ぶん描く。showCarriers は、細かい砂にせず計算している粒をそのまま見せる */
-    function render(simulation, sandColor, showCarriers) {
+    /* 1回ぶん描く。scene は次の物:
+       particles(粒の [x, y, z, 半径])・grains(1粒を何粒に見せるか)・color(砂の色)、
+       bodyTurn と sandTurn(器と砂を、水平な軸 axis でどれだけ回して見せるか)、
+       isMoving(向きを変えている最中。取っておかずに直接描く。取り直す方が重いため) */
+    function render(scene) {
       if (gl.isContextLost()) return;
       resize();
-      if (!isKept) keepStill();
       const { width, height } = canvas,
-        grains = showCarriers ? 1 : QUALITY_LEVELS[level].grains;
+        axis = [Math.cos(scene.axis), 0, Math.sin(scene.axis)],
+        bodyCamera = productOf(look, matrixOf(axis, scene.bodyTurn)),
+        sandCamera = productOf(look, matrixOf(axis, scene.sandTurn)),
+        grains = Math.max(1, Math.round(scene.grains * QUALITY_LEVELS[level].grains));
       gl.viewport(0, 0, width, height);
-      gl.disable(gl.BLEND);
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthMask(true);
-      gl.depthFunc(gl.ALWAYS);
-      restore.use();
-      bindTexture(1, depthMap, restore, 'depthMap');
-      bindTexture(0, colorMap, restore, 'colorMap');
-      gl.bindVertexArray(emptyArray);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.depthFunc(gl.LEQUAL);
+      fitView(scene.bodyTurn);
+      if (scene.isMoving) {
+        drawStill(bodyCamera);
+        isKept = false;
+      } else {
+        if (!isKept) keepStill(bodyCamera);
+        gl.disable(gl.BLEND);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(true);
+        gl.depthFunc(gl.ALWAYS);
+        restore.use();
+        bindTexture(1, depthMap, restore, 'depthMap');
+        bindTexture(0, colorMap, restore, 'colorMap');
+        gl.bindVertexArray(emptyArray);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.depthFunc(gl.LEQUAL);
+      }
 
-      simulation.writeParticles(particles);
-      gl.bindBuffer(gl.ARRAY_BUFFER, particleBuffer);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, particles, 0, simulation.count * 4);
-      sand.use();
-      gl.uniformMatrix3fv(sand.placeOf('camera'), false, camera);
-      gl.uniform1f(sand.placeOf('pixelWidth'), width);
-      gl.uniform1f(sand.placeOf('grains'), grains);
-      gl.uniform3fv(sand.placeOf('sandColor'), sandColor);
-      gl.bindVertexArray(particleArray);
-      gl.drawArraysInstanced(gl.POINTS, 0, simulation.count, grains);
+      if (scene.particles) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, particleBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, scene.particles, gl.DYNAMIC_DRAW);
+        sand.use();
+        gl.uniform3fv(sand.placeOf('view'), view.sizes);
+        gl.uniformMatrix3fv(sand.placeOf('camera'), false, sandCamera);
+        gl.uniform1f(sand.placeOf('unitPixels'), view.unitPixels);
+        gl.uniform1f(sand.placeOf('grains'), grains);
+        gl.uniform3fv(sand.placeOf('sandColor'), scene.color);
+        gl.bindVertexArray(particleArray);
+        gl.drawArraysInstanced(gl.POINTS, 0, scene.particles.length / 4, grains);
+      }
 
       gl.depthMask(false);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       glass.use();
-      gl.uniformMatrix3fv(glass.placeOf('camera'), false, camera);
+      gl.uniform3fv(glass.placeOf('view'), view.sizes);
+      gl.uniformMatrix3fv(glass.placeOf('camera'), false, bodyCamera);
       gl.uniform2f(glass.placeOf('pixels'), width, height);
       gl.uniform1i(glass.placeOf('front'), 0);
       bindTexture(0, behindMap, glass, 'behind');
@@ -412,6 +496,7 @@ void main(){
     return {
       render,
       setCamera,
+      setMargins,
       lowerQuality,
       levelOf: () => level + 1,
       trianglesOf: () => triangles,
@@ -419,5 +504,5 @@ void main(){
     };
   }
 
-  root.HourglassRenderer = { createRenderer, ASPECT };
+  root.HourglassRenderer = { createRenderer };
 })(window);

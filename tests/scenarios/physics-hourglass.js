@@ -1,37 +1,14 @@
-/* 物理演算の砂時計の通し試験(docs/design/physics-hourglass.md の T-04〜T-06)。開始・一時停止・リセット・振る・色・粒の数・
-   向き・設定を覚える・WebGL2 が無い時の案内を、日本語と英語で確かめる。
+/* 砂時計の通し試験(docs/design/physics-hourglass.md の T-04〜T-06・T-10)。初めの画面に時間とボタンだけがある・ひっくり返す・
+   タップとドラッグの違い・時間を止める・色・細かさ・傾き・設定を覚える・WebGL2 が無い時の案内を、日本語と英語で確かめる。
    使い方: node tests/scenarios/physics-hourglass.js */
 const { launch, report, splitErrors } = require('../lib/harness');
 
 const PAGE = 'tools/physics-hourglass/physics-hourglass.html';
 const GL = ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
 
-/* 描いた直後の絵を 2D の canvas に写し、明るさのばらつきと指紋を取る */
-const pictureOf = (page) =>
-  page.evaluate(
-    () =>
-      new Promise((done) =>
-        requestAnimationFrame(() => {
-          const view = document.getElementById('view');
-          view.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
-          view.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
-          requestAnimationFrame(() => {
-            const copy = document.createElement('canvas');
-            copy.width = 86;
-            copy.height = 157;
-            copy.getContext('2d').drawImage(view, 0, 0, 86, 157);
-            const d = copy.getContext('2d').getImageData(0, 0, 86, 157).data;
-            const tones = new Set();
-            let sum = 0;
-            for (let i = 0; i < d.length; i += 4) {
-              tones.add(d[i] >> 3);
-              sum = (sum * 31 + d[i]) >>> 0;
-            }
-            done({ tones: tones.size, sum });
-          });
-        }),
-      ),
-  );
+/* 画面の砂時計の所を撮り、画像の中身で変わったかを見る */
+const pictureOf = async (page) =>
+  (await page.screenshot({ clip: { x: 40, y: 60, width: 310, height: 620 } })).toString('base64');
 
 (async () => {
   const site = await launch(GL);
@@ -45,40 +22,84 @@ const pictureOf = (page) =>
         const now = await text(id);
         if (!pattern.test(now)) problems.push(`${locale}: ${what}(「${now}」)`);
       };
-      await page.waitForTimeout(200);
-      await expect('startBtn', /^(開始|Start)$/, 'T-04 最初のボタン');
-      const first = await pictureOf(page);
-      if (first.tones < 15) problems.push(`${locale}: T-04 絵が描けていない(${first.tones})`);
-
-      await page.click('#startBtn');
-      await page.waitForFunction(() => document.getElementById('progress').value > 5, null, {
-        timeout: 60000,
+      const secondsOf = async () => {
+        const [m, sec] = (await text('timeText')).split(':');
+        return +m * 60 + +sec;
+      };
+      await page.waitForFunction(() => document.getElementById('levelText').textContent, null, {
+        timeout: 20000,
       });
-      await page.click('#shakeBtn');
-      await page.click('#startBtn');
-      await expect('startBtn', /^(再開|Resume)$/, 'T-04 一時停止のボタン');
-      const fallen = await page.evaluate(() => document.getElementById('progress').value);
-      await page.waitForTimeout(400);
-      if ((await page.evaluate(() => document.getElementById('progress').value)) !== fallen)
-        problems.push(`${locale}: T-04 止めても砂が落ちる`);
-      const later = await pictureOf(page);
-      if (later.sum === first.sum) problems.push(`${locale}: T-04 絵が変わらない`);
-      await page.click('#resetBtn');
-      await expect('timeText', /^00:00$/, 'T-04 リセット');
+      await page.waitForTimeout(500);
 
-      await page.click('[data-color="#d5a363"]');
-      await page.focus('#view');
-      await page.keyboard.press('ArrowRight');
+      /* T-10 初めの画面には、砂時計・時間・ひっくり返すボタンだけがある */
+      const shown = await page.evaluate(() =>
+        [...document.querySelectorAll('main button, main input, main select, main p')]
+          .filter((el) => !el.hidden)
+          .map((el) => el.id)
+          .join(' '),
+      );
+      if (shown !== 'timeText flipBtn')
+        problems.push(`${locale}: T-10 初めの画面にある物(${shown})`);
+
+      const first = await pictureOf(page);
+      await page.waitForTimeout(1300);
+      if ((await secondsOf()) !== 0) problems.push(`${locale}: T-04 返す前に時間が進む`);
+      await page.click('#flipBtn');
+      await page.waitForFunction(
+        () => document.getElementById('timeText').textContent > '00:02',
+        null,
+        {
+          timeout: 60000,
+        },
+      );
+      if ((await pictureOf(page)) === first) problems.push(`${locale}: T-04 絵が変わらない`);
+
+      /* なぞるだけではひっくり返らず、押すとひっくり返って時間が戻る */
+      await page.mouse.move(195, 300);
+      await page.mouse.down();
+      await page.mouse.move(260, 310, { steps: 5 });
+      await page.mouse.up();
+      if ((await secondsOf()) < 2) problems.push(`${locale}: T-04 なぞっただけで時間が戻った`);
+      await page.mouse.click(195, 300);
+      await page.waitForTimeout(200);
+      if ((await secondsOf()) !== 0) problems.push(`${locale}: T-04 押しても時間が戻らない`);
+      await page.waitForFunction(
+        () => document.getElementById('timeText').textContent > '00:01',
+        null,
+        {
+          timeout: 60000,
+        },
+      );
+
       await page.click('#setBtn');
-      await page.locator('#countRange').fill('500');
-      await page.locator('#countRange').dispatchEvent('change');
+      await page.click('#pauseBtn');
+      await expect('pauseBtn', /^(再開|Resume)$/, 'T-04 止めた時のボタン');
+      const stopped = await secondsOf();
+      await page.waitForTimeout(1300);
+      if ((await secondsOf()) !== stopped) problems.push(`${locale}: T-04 止めても時間が進む`);
+      await page.click('#pauseBtn');
+      await expect('pauseBtn', /^(時間を止める|Stop time)$/, 'T-04 再開した時のボタン');
+      await page.click('#shakeBtn');
+      await page.click('[data-color="#d5a363"]');
       await page.locator('#tiltSideRange').fill('10');
       await expect('tiltSideText', /^10°$/, 'T-05 傾きの表示');
-      await page.keyboard.press('Escape');
-      await expect('releasedText', /^0 \/ 500 (粒|grains)$/, 'T-05 粒の数');
+      await page.selectOption('#levelSelect', 'coarse');
+      await page.waitForFunction(
+        () => /2,200/.test(document.getElementById('levelText').textContent),
+        null,
+        {
+          timeout: 20000,
+        },
+      );
+      await expect('timeText', /^00:00$/, 'T-05 細かさを変えると初めに戻る');
       await page.reload();
-      await page.waitForTimeout(1200);
-      await expect('releasedText', /^0 \/ 500 (粒|grains)$/, 'T-05 粒の数を覚えている');
+      await page.waitForFunction(
+        () => /2,200/.test(document.getElementById('levelText').textContent),
+        null,
+        {
+          timeout: 20000,
+        },
+      );
       if ((await page.getAttribute('[data-color="#d5a363"]', 'aria-pressed')) !== 'true')
         problems.push(`${locale}: T-05 砂の色を覚えていない`);
 
@@ -108,5 +129,5 @@ const pictureOf = (page) =>
   } finally {
     await site.close();
   }
-  process.exitCode = report('physics-hourglass(ja / en)', problems) ? 0 : 1;
+  process.exitCode = report('砂時計(ja / en)', problems) ? 0 : 1;
 })();

@@ -1,13 +1,17 @@
-/* 物理演算の砂時計の画面の動き。計算は HourglassCore、描画は HourglassRenderer、共通の log・Env・ToolKit を使う */
+/* 砂時計の画面の動き。計算は physics-hourglass-worker.js、描画は HourglassRenderer、共通の log・Env・ToolKit を使う */
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
   const say = (text, values) => (window.I18n ? I18n.say(text, values) : fillText(text, values));
-  const Core = window.HourglassCore;
+  const { LEVELS } = window.HourglassCore;
   const STORE = 'physics-hourglass';
   const COLORS = ['#d5a363', '#e7e5db', '#454945', '#65b5d9', '#65ae8e', '#d77ca9', '#a691e4'];
+  const PAGE_COLOR = [204 / 255, 196 / 255, 181 / 255]; // css の --stand と同じ色
   const MAX_TILT = 20;
   const SLOW_FRAMES = 26; // 1秒に描ける回数がこれを下回ったら、描く細かさを落とす
+  /* ひっくり返す軸の向き。支柱3本が、ひっくり返した後もちょうど元の並びに重なる向き */
+  const FLIP_AXIS = (78 * Math.PI) / 180;
+  const FLIP_MS = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1100;
 
   function fillText(text, values) {
     return text.replace(/\{([^}]+)\}/g, (match, key) =>
@@ -19,33 +23,39 @@
   const canvas = $('view');
   let parts = null,
     renderer = null,
-    simulation = null;
-  let state = 'ready'; // ready(始める前)/ running / paused / finished
-  let settings = { color: '#454945', count: Core.DEFAULT_COUNT };
-  let sandColor = new Float32Array(3);
+    worker = null;
+  let state = 'loading'; // loading / resting(全部落ちている)/ running / paused
+  const settings = { color: '#454945', level: 'auto' };
+  const sandColor = new Float32Array(3);
+  let level = LEVELS[0],
+    particles = null,
+    released = 0;
   let yaw = 6,
     pitch = -10,
+    lookedAt = 0,
     needsDraw = true;
   let elapsed = 0,
-    waiting = 0,
     lastTime = 0;
   let frames = 0,
-    frameSeconds = 0,
-    nextReadout = 0;
+    frameSeconds = 0;
+
+  /* ひっくり返す動き。number は何回目か(Worker から届く粒が、返す前の物か後の物かを見分ける)。
+     bodyTurn は器の向き、sandTurn は砂を器と一緒に回して見せる量 */
+  const flip = { number: 0, from: 0, isMoving: false, isWaiting: false, bodyTurn: 0, sandTurn: 0 };
 
   /* 重力の向き。target へなめらかに近づける。横向きの成分は 0.32 までにして、砂がいつも下の器へ落ちるようにする */
   const gravity = { x: 0, y: 1, z: 0 },
     target = { x: 0, y: 1, z: 0 },
     jolt = { x: 0, y: 0, z: 0, until: 0 };
   let shake = 0,
-    shakePhase = 0;
+    shakePhase = 0,
+    isTilting = false;
 
   function loadSettings() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
       if (/^#[0-9a-f]{6}$/.test(saved.color)) settings.color = saved.color;
-      if (Number.isFinite(saved.count))
-        settings.count = clamp(Math.round(saved.count), Core.MIN_COUNT, Core.MAX_COUNT);
+      if (LEVELS.some((l) => l.name === saved.level)) settings.level = saved.level;
     } catch (e) {
       log.warn('設定を読めませんでした', e);
     }
@@ -67,70 +77,119 @@
   function numberTextOf(value) {
     return value.toLocaleString(window.I18n && I18n.language === 'en' ? 'en-US' : 'ja-JP');
   }
-
-  function showReadout() {
-    const released = simulation.releasedOf(),
-      seconds = simulation.secondsOf();
-    $('timeText').textContent = timeTextOf(elapsed);
-    $('expectText').textContent = say('目安 約{時間}', {
-      時間: timeTextOf(Core.expectedSecondsOf(simulation.count)),
-    });
-    $('progress').max = simulation.count;
-    $('progress').value = released;
-    $('releasedText').textContent = say('{落下} / {全部} 粒', {
-      落下: numberTextOf(released),
-      全部: numberTextOf(simulation.count),
-    });
-    $('flowText').textContent =
-      seconds > 2 ? say('{数} 粒/秒', { 数: (released / seconds).toFixed(1) }) : '—';
+  function showTime() {
+    const text = timeTextOf(elapsed);
+    if ($('timeText').textContent !== text) $('timeText').textContent = text;
+    if (!$('settings').hidden)
+      $('releasedText').textContent = say('落ちた粒: {落下} / {全部}', {
+        落下: numberTextOf(released),
+        全部: numberTextOf(level.count),
+      });
   }
   function showState() {
-    $('startBtn').textContent = say(
-      { ready: '開始', running: '一時停止', paused: '再開', finished: 'もう一度' }[state],
-    );
-    $('statusText').textContent = say(
-      {
-        ready: '開始を押すと、砂が落ち始めます',
-        running: '砂の動きを計算しています',
-        paused: '止めています',
-        finished: '全部落ちました',
-      }[state],
-    );
-    $('shakeBtn').disabled = state !== 'running';
-    showReadout();
+    $('pauseBtn').textContent = say(state === 'paused' ? '再開' : '時間を止める');
+    $('pauseBtn').disabled = state !== 'running' && state !== 'paused';
+    $('shakeBtn').disabled = state === 'paused' || state === 'loading';
+    showTime();
+  }
+  function setState(next) {
+    state = next;
+    worker.postMessage({ type: 'run', isRunning: state !== 'paused' && !flip.isMoving });
+    showState();
   }
 
-  function reset() {
-    simulation = Core.createSimulation(settings.count);
-    state = 'ready';
-    elapsed = waiting = shake = 0;
+  function createSand() {
+    state = 'loading';
+    elapsed = released = 0;
+    flip.isMoving = flip.isWaiting = false;
+    flip.sandTurn = 0;
+    flip.number++;
+    const index = LEVELS.findIndex((l) => l.name === settings.level);
+    worker.postMessage({
+      type: 'create',
+      level: index < 0 ? null : index,
+      turn: flip.number,
+    });
+  }
+  function readWorker({ data }) {
+    if (data.type === 'created') {
+      level = LEVELS[data.level];
+      particles = null;
+      $('levelText').textContent = say(
+        '今は {数}粒で計算しています。変えると、砂は下にたまった状態に戻ります。',
+        {
+          数: numberTextOf(level.count),
+        },
+      );
+      log(
+        '砂を用意しました(' +
+          level.count +
+          '粒 / ' +
+          (settings.level === 'auto' ? '自動' : '指定') +
+          ')',
+      );
+      setState('resting');
+      return;
+    }
+    if (data.turn !== flip.number || flip.isMoving || data.particles.length !== level.count * 4) {
+      worker.postMessage({ type: 'free', particles: data.particles }, [data.particles.buffer]);
+      return;
+    }
+    if (particles) worker.postMessage({ type: 'free', particles }, [particles.buffer]);
+    particles = data.particles;
+    released = data.released;
+    if (flip.isWaiting) {
+      flip.isWaiting = false;
+      flip.sandTurn = 0;
+    }
     needsDraw = true;
-    showState();
+    if (state === 'running' && data.isDone) {
+      setState('resting');
+      log('全部落ちました(' + timeTextOf(elapsed) + ' / ' + level.count + '粒)');
+      ToolKit.vibrate(200);
+    }
   }
-  function start() {
-    state = 'running';
-    waiting = 0;
-    lastTime = performance.now();
-    frames = frameSeconds = 0;
-    showState();
+
+  /* ひっくり返す: 計算を止め、器と砂を一緒に半回転させて見せてから、粒の上下を入れ替えて再び進める */
+  function startFlip() {
+    if (state === 'loading' || flip.isMoving || flip.isWaiting || !renderer) return;
+    flip.isMoving = true;
+    flip.number++;
+    flip.from = performance.now();
+    flip.start = flip.bodyTurn;
+    elapsed = 0;
+    setState('running');
   }
+  function moveFlip(now) {
+    const t = FLIP_MS ? clamp((now - flip.from) / FLIP_MS, 0, 1) : 1,
+      eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(2 - 2 * t, 3) / 2;
+    flip.sandTurn = Math.PI * eased;
+    flip.bodyTurn = flip.start + flip.sandTurn;
+    needsDraw = true;
+    if (t < 1) return;
+    flip.bodyTurn = flip.start ? 0 : Math.PI;
+    flip.isMoving = false;
+    flip.isWaiting = true;
+    elapsed = 0;
+    lookedAt = now;
+    worker.postMessage({ type: 'flip', axis: FLIP_AXIS, turn: flip.number });
+    setState('running');
+    log('ひっくり返しました(' + level.count + '粒)');
+  }
+
   function pause(reason) {
     if (state !== 'running') return;
-    state = 'paused';
-    showState();
-    log(
-      '止めました(' +
-        (reason ? reason + ' / ' : '') +
-        timeTextOf(elapsed) +
-        ' / ' +
-        simulation.releasedOf() +
-        '粒)',
-    );
+    setState('paused');
+    log('止めました(' + (reason ? reason + ' / ' : '') + timeTextOf(elapsed) + ')');
+  }
+  function resume() {
+    if (state !== 'paused') return;
+    setState('running');
+    log('再開しました(' + timeTextOf(elapsed) + ')');
   }
 
   function updateGravity(seconds) {
-    const now = performance.now(),
-      add = now < jolt.until ? jolt : { x: 0, y: 0, z: 0 };
+    const add = performance.now() < jolt.until ? jolt : { x: 0, y: 0, z: 0 };
     let x = target.x + add.x,
       y = target.y + add.y,
       z = target.z + add.z;
@@ -143,10 +202,21 @@
     }
     const sideways = Math.hypot(x, z),
       scale = sideways > 0.32 ? 0.32 / sideways : 1,
-      blend = 1 - Math.exp(-seconds * 15);
-    gravity.x += (x * scale - gravity.x) * blend;
-    gravity.z += (z * scale - gravity.z) * blend;
-    gravity.y += (clamp(y, 0.9, 1.15) - gravity.y) * blend;
+      blend = 1 - Math.exp(-seconds * 15),
+      next = [x * scale, clamp(y, 0.9, 1.15), z * scale];
+    const change = Math.max(
+      Math.abs(next[0] - gravity.x),
+      Math.abs(next[1] - gravity.y),
+      Math.abs(next[2] - gravity.z),
+    );
+    if (change < 0.004) {
+      isTilting = shake > 0;
+      return;
+    }
+    gravity.x += (next[0] - gravity.x) * blend;
+    gravity.y += (next[1] - gravity.y) * blend;
+    gravity.z += (next[2] - gravity.z) * blend;
+    worker.postMessage({ type: 'gravity', gravity: [gravity.x, gravity.y, gravity.z] });
   }
 
   /* 描ける回数を1秒半ごとに見て、足りなければ細かさを落とす(戻すことはしない。行き来して見た目がちらつくため) */
@@ -169,34 +239,28 @@
 
   function tick(now) {
     requestAnimationFrame(tick);
-    if (state === 'running') {
-      const passed = Math.max(0, (now - lastTime) / 1000),
-        seconds = Math.min(0.1, passed);
+    const passed = Math.max(0, (now - lastTime) / 1000);
+    lastTime = now;
+    if (!worker || state === 'loading') return;
+    if (flip.isMoving) moveFlip(now);
+    else if (state === 'running') {
       elapsed += passed;
-      waiting += seconds;
-      updateGravity(seconds);
-      for (let i = 0; i < 2 && waiting >= Core.STEP_SECONDS; i++) {
-        simulation.step(gravity.x, gravity.y, gravity.z);
-        waiting -= Core.STEP_SECONDS;
-        needsDraw = true;
-      }
-      if (waiting >= Core.STEP_SECONDS * 2) waiting = Core.STEP_SECONDS;
-      if (simulation.isFinished()) {
-        state = 'finished';
-        showState();
-        log('全部落ちました(' + timeTextOf(elapsed) + ' / ' + simulation.count + '粒)');
-        ToolKit.vibrate(200);
-      } else if (now > nextReadout) {
-        nextReadout = now + 250;
-        showReadout();
-      }
+      showTime();
       watchSpeed(passed);
     }
-    lastTime = now;
-    if (needsDraw && renderer) {
-      needsDraw = false;
-      renderer.render(simulation, sandColor, $('carrierCheck').checked);
-    }
+    if (isTilting && state !== 'paused') updateGravity(Math.min(0.1, passed));
+    const isMoving = flip.isMoving || now - lookedAt < 120;
+    if (!renderer || (!needsDraw && !isMoving)) return;
+    needsDraw = isMoving;
+    renderer.render({
+      particles,
+      color: sandColor,
+      grains: $('carrierCheck').checked ? 1 : level.grains,
+      axis: FLIP_AXIS,
+      bodyTurn: flip.bodyTurn,
+      sandTurn: flip.sandTurn,
+      isMoving,
+    });
   }
 
   function setColor(color) {
@@ -210,10 +274,17 @@
     needsDraw = true;
   }
 
-  function turn(byYaw, byPitch) {
+  function turnView(byYaw, byPitch) {
     yaw = ((((yaw + byYaw + 180) % 360) + 360) % 360) - 180;
     pitch = clamp(pitch + byPitch, -24, 24);
     if (renderer) renderer.setCamera(yaw, pitch);
+    lookedAt = performance.now();
+  }
+  /* 砂時計が、上のつまみと下の時間・ボタンに重ならないようにする */
+  function placeView() {
+    if (!renderer) return;
+    const isBeside = matchMedia('(orientation: landscape) and (max-height: 600px)').matches;
+    renderer.setMargins(isBeside ? 8 : 32, isBeside ? 8 : $('controls').offsetHeight + 4);
     needsDraw = true;
   }
 
@@ -224,6 +295,7 @@
     target.x = Math.sin(side);
     target.z = Math.sin(depth);
     target.y = Math.cos(side) * Math.cos(depth);
+    isTilting = true;
     $('tiltSideText').textContent = $('tiltSideRange').value + '°';
     $('tiltDepthText').textContent = $('tiltDepthRange').value + '°';
   }
@@ -241,7 +313,7 @@
       g = (e.gamma * Math.PI) / 180;
     [target.x, target.y] = screenVectorOf(Math.cos(b) * Math.sin(g), Math.sin(b));
     target.z = -Math.cos(b) * Math.cos(g);
-    hasSample = true;
+    hasSample = isTilting = true;
   }
   function readMotion(e) {
     const a = e.acceleration;
@@ -251,6 +323,7 @@
     jolt.y = clamp(y, -1.2, 1.2) * 0.7;
     jolt.z = Number.isFinite(a.z) ? clamp(-a.z / 9.81, -1.2, 1.2) * 0.7 : 0;
     jolt.until = performance.now() + 180;
+    isTilting = true;
   }
   function stopSensor() {
     if (!isSensing) return false;
@@ -284,7 +357,7 @@
     window.addEventListener('deviceorientation', readOrientation);
     if (allowed[1]) window.addEventListener('devicemotion', readMotion);
     $('sensorBtn').textContent = say('センサーをオフ');
-    $('sensorText').textContent = say('端末の傾きと揺れが、砂に伝わります。');
+    $('sensorText').textContent = say('端末の傾きと揺れが、砂に伝わっています。');
     log('センサーを開始しました');
     ToolKit.sensor.watchData(
       2500,
@@ -297,18 +370,61 @@
     );
   }
 
-  function connectControls() {
-    $('startBtn').addEventListener('click', () => {
-      if (state === 'running') return pause();
-      if (state === 'finished') reset();
-      const isFirst = state === 'ready';
-      start();
-      log(isFirst ? '砂を落とし始めました(' + simulation.count + '粒)' : '再開しました');
+  /* 砂時計を押すとひっくり返り、なぞると見る向きが変わる */
+  function connectView() {
+    let drag = null;
+    canvas.addEventListener('pointerdown', (e) => {
+      if (drag) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 };
+      canvas.setPointerCapture(e.pointerId);
     });
-    $('resetBtn').addEventListener('click', reset);
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x,
+        dy = e.clientY - drag.y;
+      drag.far += Math.abs(dx) + Math.abs(dy);
+      if (drag.far < 8) return;
+      turnView(dx * 0.6, dy * 0.3);
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      if (drag.far < 8) {
+        log('砂時計をタップしました');
+        startFlip();
+      }
+      drag = null;
+    });
+    canvas.addEventListener('pointercancel', () => (drag = null));
+    canvas.addEventListener('keydown', (e) => {
+      const move = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, -3], ArrowDown: [0, 3] }[
+        e.key
+      ];
+      if (!move) return;
+      e.preventDefault();
+      turnView(...move);
+    });
+    new ResizeObserver(placeView).observe(canvas);
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      renderer = null;
+      pause('描画の環境を失ったため');
+      log.warn('描画の環境が失われました');
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      openRenderer();
+      log('描画の環境が戻りました');
+    });
+  }
+
+  function connectControls() {
+    $('flipBtn').addEventListener('click', startFlip);
+    $('pauseBtn').addEventListener('click', () => (state === 'paused' ? resume() : pause()));
     $('shakeBtn').addEventListener('click', () => {
       shake = 1;
       shakePhase = 0;
+      isTilting = true;
     });
 
     COLORS.forEach((color, i) => {
@@ -323,27 +439,14 @@
     $('colorInput').addEventListener('input', () => setColor($('colorInput').value));
     $('colorInput').addEventListener('change', saveSettings);
 
-    const countRange = $('countRange');
-    countRange.min = Core.MIN_COUNT;
-    countRange.max = Core.MAX_COUNT;
-    countRange.value = settings.count;
-    function showCount() {
-      $('countText').textContent = say('{数} 粒(約{時間})', {
-        数: numberTextOf(+countRange.value),
-        時間: timeTextOf(Core.expectedSecondsOf(+countRange.value)),
-      });
-    }
-    showCount();
-    countRange.addEventListener('input', showCount);
-    countRange.addEventListener('change', () => {
-      settings.count = +countRange.value;
+    $('levelSelect').value = settings.level;
+    $('levelSelect').addEventListener('change', () => {
+      settings.level = $('levelSelect').value;
       saveSettings();
-      reset();
+      createSand();
     });
-    document.addEventListener('i18n-ready', () => {
-      showCount();
-      showState();
-    });
+    $('setBtn').addEventListener('click', showTime);
+    document.addEventListener('i18n-ready', showState);
 
     $('carrierCheck').addEventListener('change', () => (needsDraw = true));
     ['tiltSideRange', 'tiltDepthRange'].forEach((id) => {
@@ -359,65 +462,28 @@
       else startSensor();
     });
 
-    let drag = null;
-    canvas.addEventListener('pointerdown', (e) => {
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      canvas.setPointerCapture(e.pointerId);
-    });
-    canvas.addEventListener('pointermove', (e) => {
-      if (!drag || drag.id !== e.pointerId) return;
-      turn((e.clientX - drag.x) * 0.8, (e.clientY - drag.y) * 0.35);
-      drag.x = e.clientX;
-      drag.y = e.clientY;
-    });
-    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((name) =>
-      canvas.addEventListener(name, () => (drag = null)),
-    );
-    canvas.addEventListener('keydown', (e) => {
-      const move = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, -3], ArrowDown: [0, 3] }[
-        e.key
-      ];
-      if (!move) return;
-      e.preventDefault();
-      turn(...move);
-    });
-    new ResizeObserver(() => (needsDraw = true)).observe(canvas);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) pause('画面が隠れたため');
-    });
-    canvas.addEventListener('webglcontextlost', (e) => {
-      e.preventDefault();
-      renderer = null;
-      pause('描画の環境を失ったため');
-      log.warn('描画の環境が失われました');
-    });
-    canvas.addEventListener('webglcontextrestored', () => {
-      openRenderer();
-      log('描画の環境が戻りました');
     });
     ToolKit.addCleanup(stopSensor, 'センサー');
   }
 
   function openRenderer() {
-    renderer = window.HourglassRenderer.createRenderer(canvas, parts, Core.MAX_COUNT);
-    if (renderer) renderer.setCamera(yaw, pitch);
-    needsDraw = true;
-    return !!renderer;
+    renderer = window.HourglassRenderer.createRenderer(canvas, parts, PAGE_COLOR);
+    if (!renderer) return false;
+    renderer.setCamera(yaw, pitch);
+    placeView();
+    return true;
   }
   function showProblem(message) {
     $('problemText').textContent = message;
     $('problemText').hidden = false;
-    $('startBtn').disabled = $('resetBtn').disabled = true;
-    $('statusText').textContent = '';
+    $('flipBtn').disabled = true;
   }
 
   async function open() {
     log.started.later();
     loadSettings();
-    connectControls();
-    setColor(settings.color);
-    applyTilt();
-    reset();
     try {
       const response = await fetch('./physics-hourglass-model.json');
       if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -431,13 +497,24 @@
         log.warn('WebGL2 を使えませんでした');
         return;
       }
+      worker = new Worker('./physics-hourglass-worker.js');
+      worker.onmessage = readWorker;
+      worker.onerror = (e) => {
+        showProblem(say('砂時計を動かせませんでした。ページを読み込み直してください。'));
+        log.error('砂の計算でエラーが発生しました', e.error || new Error(e.message));
+      };
     } catch (e) {
       showProblem(say('砂時計を表示できませんでした。ページを読み込み直してください。'));
       log.error('砂時計の準備でエラーが発生しました', e);
       return;
     }
+    connectView();
+    connectControls();
+    setColor(settings.color);
+    showState();
+    createSand();
     requestAnimationFrame(tick);
-    log.started(settings.count + '粒 / 三角形 ' + renderer.trianglesOf() + '枚');
+    log.started('三角形 ' + renderer.trianglesOf() + '枚');
   }
   open();
 })();

@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>物理演算の砂時計 | 砂粒の動きを計算する3分計</title>
+    <title>砂時計 | アナログをデジタルに</title>
     <meta
       name="description"
-      content="1,175粒の砂の動きを計算して落とす、木製の砂時計です。時間に合わせて砂を流すのではなく、重力・ぶつかり・摩擦だけで落ちて約3分。向きを変えて眺めたり、傾けたり振ったりできます。"
+      content="本物と同じく、ひっくり返すと動き出す木製の砂時計です。砂は時間に合わせて流すのではなく、1粒ずつの重力・ぶつかり・摩擦を計算した結果として、約3分で落ちます。"
     />
-    <meta property="og:title" content="物理演算の砂時計 | 砂粒の動きを計算する3分計" />
+    <meta property="og:title" content="砂時計 | アナログをデジタルに" />
     <meta
       property="og:description"
-      content="1,175粒の砂の動きを計算して落とす、木製の砂時計です。時間に合わせて砂を流すのではなく、重力・ぶつかり・摩擦だけで落ちて約3分。向きを変えて眺めたり、傾けたり振ったりできます。"
+      content="本物と同じく、ひっくり返すと動き出す木製の砂時計です。砂は時間に合わせて流すのではなく、1粒ずつの重力・ぶつかり・摩擦を計算した結果として、約3分で落ちます。"
     />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="ja_JP" />
@@ -25,9 +25,9 @@
       {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
-        "name": "物理演算の砂時計",
+        "name": "砂時計",
         "alternateName": ["Physics Hourglass"],
-        "description": "1,175粒の砂の動きを計算して落とす、木製の砂時計です。時間に合わせて砂を流すのではなく、重力・ぶつかり・摩擦だけで落ちて約3分。向きを変えて眺めたり、傾けたり振ったりできます。",
+        "description": "本物と同じく、ひっくり返すと動き出す木製の砂時計です。砂は時間に合わせて流すのではなく、1粒ずつの重力・ぶつかり・摩擦を計算した結果として、約3分で落ちます。",
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "Any (Webブラウザ)",
         "offers": {
@@ -41,7 +41,7 @@
   <body>
     <header class="site-bar">
       <img src="./app-icon-physics-hourglass.svg" alt="" />
-      <h1 style="margin: 0; font: inherit; flex: 1">物理演算の砂時計</h1>
+      <h1 style="margin: 0; font: inherit; flex: 1">砂時計</h1>
       <button class="dbg-btn" id="setBtn" aria-label="設定" title="設定">
         <svg
           viewBox="0 0 24 24"
@@ -59,100 +59,18 @@
       </button>
     </header>
     <main class="content">
-      <div class="app">
-        <div class="stage" data-no-ripple>
-          <canvas
-            id="view"
-            tabindex="0"
-            role="img"
-            aria-label="砂時計。ドラッグか矢印キーで向きを変えられます"
-          ></canvas>
-          <p class="problem" id="problemText" role="alert" hidden></p>
-        </div>
-
-        <div class="desk">
-          <div class="clock">
-            <p class="clock-time" id="timeText">00:00</p>
-            <p class="clock-note" id="expectText">目安 約03:00</p>
-            <progress id="progress" value="0" max="1175" aria-label="落ちた砂の割合"></progress>
-          </div>
-          <p class="status" id="statusText" role="status"></p>
-          <button
-            class="pill primary"
-            id="startBtn"
-            type="button"
-            data-texts="開始|一時停止|再開|もう一度"
-          >
-            開始
-          </button>
-          <div class="chips">
-            <button class="chip" id="resetBtn" type="button">リセット</button>
-            <button class="chip" id="shakeBtn" type="button" disabled>振る</button>
-          </div>
-
-          <section class="panel">
-            <h2 class="panel-title">計算の様子</h2>
-            <dl class="metrics">
-              <div>
-                <dt>落ちた砂</dt>
-                <dd id="releasedText">—</dd>
-              </div>
-              <div>
-                <dt>流れの速さ(平均)</dt>
-                <dd id="flowText">—</dd>
-              </div>
-            </dl>
-          </section>
-
-          <section class="panel">
-            <h2 class="panel-title">砂の色</h2>
-            <div class="swatches">
-              <button
-                class="swatch"
-                type="button"
-                data-color
-                aria-label="黄金"
-                title="黄金"
-              ></button>
-              <button
-                class="swatch"
-                type="button"
-                data-color
-                aria-label="白砂"
-                title="白砂"
-              ></button>
-              <button
-                class="swatch"
-                type="button"
-                data-color
-                aria-label="黒砂"
-                title="黒砂"
-              ></button>
-              <button class="swatch" type="button" data-color aria-label="青" title="青"></button>
-              <button class="swatch" type="button" data-color aria-label="緑" title="緑"></button>
-              <button class="swatch" type="button" data-color aria-label="桃" title="桃"></button>
-              <button class="swatch" type="button" data-color aria-label="紫" title="紫"></button>
-              <input type="color" id="colorInput" aria-label="好きな色" title="好きな色" />
-            </div>
-          </section>
-
-          <details class="help">
-            <summary>仕組みと使い方</summary>
-            <h3>時間に合わせて流していません</h3>
-            <p>
-              砂の1粒ずつに、重力・粒どうしのぶつかり・摩擦・ガラスの壁だけを計算しています。くびれを1粒ずつ通り抜けた結果が、約3分です。傾けたり振ったりすると、かかる時間も変わります。
-            </p>
-            <h3>見えている砂と、計算している粒</h3>
-            <p>
-              計算しているのは大きめの粒です。画面では、その1粒を細かい砂の集まりとして描いています。設定の「計算している粒をそのまま見る」で、実際の粒を見られます。
-            </p>
-            <h3>時間は目安です</h3>
-            <p>
-              正確に測る道具ではありません。端末が重いと計算が遅れ、時間が長くなります。ほかの画面に切り替えると止まります。砂が上へ戻ることはなく、逆さにはできません。
-            </p>
-          </details>
-        </div>
+      <canvas
+        id="view"
+        data-no-ripple
+        tabindex="0"
+        role="img"
+        aria-label="砂時計。押すとひっくり返り、ドラッグか矢印キーで見る向きが変わります"
+      ></canvas>
+      <div class="controls" id="controls">
+        <p class="time" id="timeText" role="timer" aria-label="経過時間">00:00</p>
+        <button class="pill primary" id="flipBtn" type="button">ひっくり返す</button>
       </div>
+      <p class="problem" id="problemText" role="alert" hidden></p>
     </main>
 
     <div class="sheet" id="settings" hidden>
@@ -162,41 +80,83 @@
           ><button class="sheet-close" id="settingsClose" aria-label="設定を閉じる">×</button>
         </div>
         <div class="setting">
-          <h3 class="setting-title"><label for="countRange">砂粒の数</label></h3>
-          <input id="countRange" type="range" step="25" />
-          <p class="setting-value" id="countText"></p>
-          <p class="setting-note">変えると、砂を上に戻して初めからになります。</p>
+          <h3 class="setting-title">砂の色</h3>
+          <div class="swatches">
+            <button class="swatch" type="button" data-color aria-label="黄金" title="黄金"></button>
+            <button class="swatch" type="button" data-color aria-label="白砂" title="白砂"></button>
+            <button class="swatch" type="button" data-color aria-label="黒砂" title="黒砂"></button>
+            <button class="swatch" type="button" data-color aria-label="青" title="青"></button>
+            <button class="swatch" type="button" data-color aria-label="緑" title="緑"></button>
+            <button class="swatch" type="button" data-color aria-label="桃" title="桃"></button>
+            <button class="swatch" type="button" data-color aria-label="紫" title="紫"></button>
+            <input type="color" id="colorInput" aria-label="好きな色" title="好きな色" />
+          </div>
         </div>
         <div class="setting">
-          <h3 class="setting-title">傾き</h3>
-          <button
-            class="chip"
-            id="sensorBtn"
-            type="button"
-            data-texts="センサーを許可|センサーをオン|センサーをオフ"
-          >
-            センサーを許可
-          </button>
-          <p class="setting-note" id="sensorText">端末を傾けたり振ったりして、砂を動かせます。</p>
+          <h3 class="setting-title"><label for="levelSelect">砂の細かさ</label></h3>
+          <select id="levelSelect">
+            <option value="auto">自動(端末の速さに合わせる)</option>
+            <option value="finest">とても細かい(9,400粒)</option>
+            <option value="fine">細かい(7,000粒)</option>
+            <option value="medium">ふつう(4,800粒)</option>
+            <option value="coarse">粗い(2,200粒)</option>
+          </select>
+          <p class="setting-note" id="levelText"></p>
+        </div>
+        <div class="setting">
+          <h3 class="setting-title">砂を動かす</h3>
+          <div class="chips">
+            <button
+              class="chip"
+              id="pauseBtn"
+              type="button"
+              data-texts="時間を止める|再開"
+              disabled
+            >
+              時間を止める
+            </button>
+            <button class="chip" id="shakeBtn" type="button">振る</button>
+            <button
+              class="chip"
+              id="sensorBtn"
+              type="button"
+              data-texts="センサーを許可|センサーをオン|センサーをオフ"
+            >
+              センサーを許可
+            </button>
+          </div>
+          <p class="setting-note" id="sensorText">
+            センサーを使うと、端末の傾きと揺れが砂に伝わります。
+          </p>
           <div class="range-row">
-            <label for="tiltSideRange">左右</label>
+            <label for="tiltSideRange">左右の傾き</label>
             <input id="tiltSideRange" type="range" value="0" step="1" />
             <span id="tiltSideText">0°</span>
           </div>
           <div class="range-row">
-            <label for="tiltDepthRange">前後</label>
+            <label for="tiltDepthRange">前後の傾き</label>
             <input id="tiltDepthRange" type="range" value="0" step="1" />
             <span id="tiltDepthText">0°</span>
           </div>
         </div>
-        <div class="setting">
-          <h3 class="setting-title">見え方</h3>
+        <details class="help">
+          <summary>仕組み</summary>
+          <p>
+            砂の1粒ずつに、重力・粒どうしのぶつかり・摩擦・ガラスの壁を計算しています。時間に合わせて砂を流してはいません。傾けたり振ったりすると、かかる時間も変わります。
+          </p>
+          <p>
+            計算している粒は、本物の砂より大きめです。くびれでは、約3分で落ちるように粒の速さを抑え、画面では1粒を数粒の細かい砂として描いています。
+          </p>
+          <p>
+            時間は目安です。端末が重いと計算が遅れ、長くかかります。ほかの画面に切り替えている間は止まります。
+          </p>
           <label class="check-row"
             ><input id="carrierCheck" type="checkbox" /><span
               >計算している粒をそのまま見る</span
             ></label
           >
-        </div>
+          <p id="releasedText"></p>
+        </details>
       </div>
     </div>
     <script src="../../common/log.js"></script>
