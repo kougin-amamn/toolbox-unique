@@ -151,6 +151,11 @@
 
   /* 描ける回数を1秒半ごとに見て、足りなければ細かさを落とす(戻すことはしない。行き来して見た目がちらつくため) */
   function watchSpeed(seconds) {
+    // 1回が 0.5 秒を超えるのは、ブラウザが裏のページを間引いている時。端末の遅さと数えない
+    if (seconds > 0.5) {
+      frames = frameSeconds = 0;
+      return;
+    }
     frames++;
     frameSeconds += seconds;
     if (frameSeconds < 1.5) return;
