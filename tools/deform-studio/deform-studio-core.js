@@ -106,10 +106,18 @@
       b = (y0 * width + x1) * 4,
       c = (y1 * width + x0) * 4,
       d = (y1 * width + x1) * 4;
-    for (var i = 0; i < 4; i++)
+    /* 透明な画素の RGB が縁に混ざらないよう、色にアルファを掛けてから補間する */
+    var wa = (1 - tx) * (1 - ty) * pixels[a + 3],
+      wb = tx * (1 - ty) * pixels[b + 3],
+      wc = (1 - tx) * ty * pixels[c + 3],
+      wd = tx * ty * pixels[d + 3],
+      alpha = wa + wb + wc + wd;
+    out[at + 3] = alpha;
+    if (!out[at + 3]) return;
+    for (var i = 0; i < 3; i++)
       out[at + i] =
-        (pixels[a + i] * (1 - tx) + pixels[b + i] * tx) * (1 - ty) +
-        (pixels[c + i] * (1 - tx) + pixels[d + i] * tx) * ty;
+        (pixels[a + i] * wa + pixels[b + i] * wb + pixels[c + i] * wc + pixels[d + i] * wd) /
+        alpha;
   }
 
   /* ---- 輪郭工房の工程 ---- */
