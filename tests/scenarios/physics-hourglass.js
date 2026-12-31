@@ -1,5 +1,5 @@
-/* 砂時計の通し試験(docs/design/physics-hourglass.md の T-04〜T-06・T-10)。初めの画面に時間とボタンだけがある・ひっくり返す・
-   タップとドラッグの違い・時間を止める・色・細かさ・傾き・設定を覚える・WebGL2 が無い時の案内を、日本語と英語で確かめる。
+/* 砂時計の通し試験(docs/design/physics-hourglass.md の T-04〜T-06・T-10・T-11)。初めの画面に時間とボタンだけがある・ひっくり返す・
+   タップとドラッグの違い・時間を止める・色・細かさ・傾き・設定を覚える・WebGL2 が無い時の案内・端末を逆さにした時を、日本語と英語で確かめる。
    使い方: node tests/scenarios/physics-hourglass.js */
 const { launch, report, splitErrors } = require('../lib/harness');
 
@@ -126,6 +126,62 @@ const pictureOf = async (page) =>
     await context.page.waitForTimeout(800);
     if (!/WebGL2/.test(await context.page.textContent('#problemText')))
       problems.push('T-06 WebGL2 が無い時の案内が出ない');
+
+    /* T-11 スマホのふりをして、端末の向きのデータを流す。逆さで落ち始め、横で時間が止まり、砂時計は人から見て正しい向きになる */
+    const phone = await site.open('index.html');
+    await phone.page.addInitScript(() => {
+      const original = window.matchMedia.bind(window);
+      window.matchMedia = (query) =>
+        query === '(pointer: coarse)' ? { matches: true } : original(query);
+      window.testBeta = 70;
+      window.testGamma = 0;
+      setInterval(
+        () =>
+          dispatchEvent(
+            new DeviceOrientationEvent('deviceorientation', {
+              alpha: 0,
+              beta: window.testBeta,
+              gamma: window.testGamma,
+            }),
+          ),
+        20,
+      );
+    });
+    await phone.page.goto(site.base + '/' + PAGE);
+    const hold = (beta, gamma) =>
+      phone.page.evaluate(
+        ([b, g]) => ([window.testBeta, window.testGamma] = [b, g]),
+        [beta, gamma],
+      );
+    const phoneNow = () =>
+      phone.page.evaluate(() => ({
+        time: document.getElementById('timeText').textContent,
+        turn: document.querySelector('.content').style.getPropertyValue('--turn'),
+        isButtonHidden: document.getElementById('flipBtn').hidden,
+        isGuideHidden: document.getElementById('guideText').hidden,
+      }));
+    await phone.page.waitForTimeout(3000);
+    let now = await phoneNow();
+    if (!now.isButtonHidden || now.isGuideHidden || now.time !== '00:00')
+      problems.push('T-11 センサーの画面にならない ' + JSON.stringify(now));
+    await hold(-70, 0);
+    await phone.page.waitForFunction(
+      () => document.getElementById('timeText').textContent > '00:01',
+      null,
+      { timeout: 30000 },
+    );
+    now = await phoneNow();
+    if (now.turn !== '180deg') problems.push('T-11 逆さにしても画面が回らない ' + now.turn);
+    await hold(0, 90);
+    await phone.page.waitForTimeout(500);
+    const lying = (await phoneNow()).time;
+    await phone.page.waitForTimeout(2200);
+    if ((await phoneNow()).time !== lying) problems.push('T-11 横に寝かせても時間が進む');
+    await hold(70, 0);
+    await phone.page.waitForTimeout(1500);
+    now = await phoneNow();
+    if (now.turn !== '0deg') problems.push('T-11 戻しても画面が戻らない ' + now.turn);
+    problems.push(...splitErrors(phone.logs).real);
   } finally {
     await site.close();
   }

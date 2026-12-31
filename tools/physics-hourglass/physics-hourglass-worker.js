@@ -11,6 +11,7 @@ importScripts('./physics-hourglass-core.js');
     turn = 0,
     nextStep = 0,
     gravity = [0, 1, 0],
+    restGravity = gravity,
     free = [];
 
   /* いちばん粗い段を少し動かして、1回にかかる時間を測る。初めの数回は準備で遅いので捨てる */
@@ -41,6 +42,7 @@ importScripts('./physics-hourglass-core.js');
   function loop() {
     if (!isRunning || simulation.isResting()) {
       isLooping = false;
+      restGravity = gravity;
       return;
     }
     let steps = 0;
@@ -75,7 +77,9 @@ importScripts('./physics-hourglass-core.js');
       isRunning = data.isRunning;
     } else if (data.type === 'gravity') {
       gravity = data.gravity;
-      simulation.wake();
+      /* 手に持った時の細かな揺れでは起こさない。休んだ時の向きから大きく変わった時だけ起こす */
+      if (simulation.isResting() && Math.hypot(...gravity.map((g, i) => g - restGravity[i])) > 0.08)
+        simulation.wake();
     } else if (data.type === 'flip') {
       simulation.flip(data.axis);
       turn = data.turn;

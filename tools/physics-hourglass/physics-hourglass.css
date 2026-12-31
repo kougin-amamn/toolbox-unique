@@ -95,6 +95,34 @@ body {
 .controls .pill.primary:focus-visible {
   outline-color: var(--stand-ink);
 }
+.guide {
+  margin: 0;
+  min-height: 1.5em;
+  color: var(--stand-ink);
+  font-size: var(--type-body-large);
+}
+/* 砂が動いている間も場所は空けておき、砂時計の大きさが変わらないようにする */
+.guide.is-quiet {
+  visibility: hidden;
+}
+
+/* センサーを使う時: 砂時計を端末に固定する。画面の自動回転や逆さを、回して打ち消す(--turn は js が決める) */
+.content.is-fixed {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  width: 100vw;
+  height: 100dvh;
+  transform: translate(-50%, -50%) rotate(var(--turn, 0deg));
+}
+.content.is-fixed.is-sideways {
+  width: 100dvh;
+  height: 100vw;
+}
+.content.is-fixed #view {
+  width: 100%;
+}
+
 .problem {
   position: absolute;
   inset: 0;
@@ -250,7 +278,7 @@ body {
 
 /* 横向きのスマホ: 時間とボタンを右に置き、高さをすべて砂時計に使う */
 @media (orientation: landscape) and (max-height: 600px) {
-  .controls {
+  .content:not(.is-fixed) .controls {
     left: auto;
     right: calc(env(safe-area-inset-right, 0px) + 24px);
     top: 0;

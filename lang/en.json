@@ -461,7 +461,7 @@
     },
     "physics-hourglass": {
       "title": "Hourglass",
-      "desc": "Analog, made digital. Turn it over and simulated sand falls in about 3 minutes",
+      "desc": "Analog, made digital. Turn your phone upside down and simulated sand falls in about 3 minutes",
       "text": {
         "黄金": "Gold",
         "白砂": "White",
@@ -479,9 +479,6 @@
         "センサーを許可": "Allow sensors",
         "センサーをオン": "Turn sensors on",
         "センサーをオフ": "Turn sensors off",
-        "手で傾きを決めています。": "Tilt is set by hand.",
-        "センサーを使えません。ブラウザの設定で許可するか、下のつまみで傾けてください。": "Sensors are not available. Allow them in your browser settings, or tilt with the sliders below.",
-        "傾きのデータが届きません。下のつまみで傾けてください。": "No tilt data is arriving. Please tilt with the sliders below.",
         "計算している粒をそのまま見る": "Show the calculated grains",
         "このブラウザでは WebGL2 が使えないため、砂時計を表示できません。新しいブラウザで開いてください。": "This browser does not support WebGL2, so the hourglass cannot be shown. Please open it in a newer browser.",
         "砂時計を表示できませんでした。ページを読み込み直してください。": "The hourglass could not be shown. Please reload the page.",
@@ -497,16 +494,19 @@
         "粗い(2,200粒)": "Coarse (2,200 grains)",
         "今は {数}粒で計算しています。変えると、砂は下にたまった状態に戻ります。": "Now calculating {数} grains. Changing this puts the sand back at the bottom.",
         "砂を動かす": "Move the sand",
-        "センサーを使うと、端末の傾きと揺れが砂に伝わります。": "With sensors on, the tilt and shaking of your device move the sand.",
-        "端末の傾きと揺れが、砂に伝わっています。": "The tilt and shaking of your device are moving the sand.",
         "左右の傾き": "Side tilt",
         "前後の傾き": "Depth tilt",
         "仕組み": "How it works",
         "砂の1粒ずつに、重力・粒どうしのぶつかり・摩擦・ガラスの壁を計算しています。時間に合わせて砂を流してはいません。傾けたり振ったりすると、かかる時間も変わります。": "For every grain, gravity, collisions, friction and the glass wall are calculated. The flow does not follow a clock. Tilting or shaking changes the time it takes.",
         "計算している粒は、本物の砂より大きめです。くびれでは、約3分で落ちるように粒の速さを抑え、画面では1粒を数粒の細かい砂として描いています。": "The calculated grains are larger than real sand. Their speed is limited in the neck so that they fall in about 3 minutes, and each one is drawn as several finer grains.",
-        "時間は目安です。端末が重いと計算が遅れ、長くかかります。ほかの画面に切り替えている間は止まります。": "The time is approximate. On a slow device the calculation falls behind and takes longer. It pauses while you are on another screen.",
         "落ちた粒: {落下} / {全部}": "Fallen grains: {落下} / {全部}",
-        "砂時計を動かせませんでした。ページを読み込み直してください。": "The hourglass could not run. Please reload the page."
+        "砂時計を動かせませんでした。ページを読み込み直してください。": "The hourglass could not run. Please reload the page.",
+        "スマホを逆さにすると、砂が落ちます": "Turn your phone upside down and the sand falls",
+        "センサーを使うと、端末を逆さにした時に砂が落ち、横に寝かせると止まります。": "With sensors on, the sand falls when you turn your device upside down and stops when you lay it on its side.",
+        "端末を逆さにすると砂が落ち、横に寝かせると止まります。": "Turn your device upside down to make the sand fall; lay it on its side to stop it.",
+        "センサーを使えません。ブラウザの設定で許可するか、「ひっくり返す」を使ってください。": "Sensors are not available. Allow them in your browser settings, or use \"Turn over\".",
+        "傾きのデータが届きません。「ひっくり返す」を使ってください。": "No tilt data is arriving. Please use \"Turn over\".",
+        "時間は目安です。端末が重いと計算が遅れ、長くかかります。ほかの画面に切り替えている間は止まります。机に置いて平らにした時は、直前の向きのまま落ち続けます。": "The time is approximate. On a slow device the calculation falls behind and takes longer. It pauses while you are on another screen. If you lay the device flat on a desk, the sand keeps falling in the last direction."
       }
     }
   },

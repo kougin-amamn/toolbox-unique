@@ -25,7 +25,7 @@
     renderer = null,
     worker = null;
   let state = 'loading'; // loading / resting(全部落ちている)/ running / paused
-  const settings = { color: '#454945', level: 'auto' };
+  const settings = { color: '#454945', level: 'auto', sensor: true };
   const sandColor = new Float32Array(3);
   let level = LEVELS[0],
     particles = null,
@@ -51,10 +51,23 @@
     shakePhase = 0,
     isTilting = false;
 
+  /* 端末のセンサー。mode は off / asking(iPhone で許可がまだ)/ waiting(データ待ち)/ on。
+     isInverted は端末が逆さか。砂時計は画面に固定したまま、画面の中身を 180 度回して、いつも人から見て正しい向きに置く */
+  const sensor = {
+    mode: 'off',
+    isInverted: false,
+    isShownInverted: false,
+    isLying: false,
+    roll: 0,
+  };
+  let wakeLock = null,
+    isAwayPaused = false; // 画面が隠れて止まった時は、戻ったら自分で動き出す
+
   function loadSettings() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
       if (/^#[0-9a-f]{6}$/.test(saved.color)) settings.color = saved.color;
+      if (saved.sensor === false) settings.sensor = false;
       if (LEVELS.some((l) => l.name === saved.level)) settings.level = saved.level;
     } catch (e) {
       log.warn('設定を読めませんでした', e);
@@ -90,11 +103,16 @@
     $('pauseBtn').textContent = say(state === 'paused' ? '再開' : '時間を止める');
     $('pauseBtn').disabled = state !== 'running' && state !== 'paused';
     $('shakeBtn').disabled = state === 'paused' || state === 'loading';
+    $('flipBtn').textContent = say(sensor.mode === 'asking' ? 'センサーを許可' : 'ひっくり返す');
+    $('flipBtn').hidden = sensor.mode === 'on' && state !== 'paused';
+    $('guideText').hidden = sensor.mode !== 'on' || state === 'paused';
+    $('guideText').classList.toggle('is-quiet', state === 'running');
     showTime();
   }
   function setState(next) {
     state = next;
     worker.postMessage({ type: 'run', isRunning: state !== 'paused' && !flip.isMoving });
+    keepAwake(state === 'running');
     showState();
   }
 
@@ -141,6 +159,7 @@
     if (flip.isWaiting) {
       flip.isWaiting = false;
       flip.sandTurn = 0;
+      placeContent();
     }
     needsDraw = true;
     if (state === 'running' && data.isDone) {
@@ -177,6 +196,29 @@
     log('ひっくり返しました(' + level.count + '粒)');
   }
 
+  /* 端末が逆さになった時: 砂は端末の中の同じ場所のまま、計算の上下だけを入れ替える。画面の中身は、入れ替えた後の
+     最初の粒が届いた時に一緒に回す(placeContent)ので、砂も器もその場で動かずにつながって見える */
+  function invert() {
+    sensor.isInverted = !sensor.isInverted;
+    yaw = turnedYawOf(yaw);
+    gravity.x = -gravity.x;
+    gravity.y = -gravity.y;
+    flip.number++;
+    flip.isWaiting = true;
+    elapsed = 0;
+    worker.postMessage({ type: 'flip', axis: FLIP_AXIS, turn: flip.number });
+    sendGravity();
+    setState('running');
+    log('端末を逆さにしました(' + level.count + '粒)');
+  }
+  /* 画面の中身を 180 度回した時に、支柱が同じ所に見える向き。計算は FLIP_AXIS のまわりに返すので、その差を埋める */
+  function turnedYawOf(degrees) {
+    return wrapDegrees(-24 - degrees);
+  }
+  function wrapDegrees(degrees) {
+    return ((((degrees + 180) % 360) + 360) % 360) - 180;
+  }
+
   function pause(reason) {
     if (state !== 'running') return;
     setState('paused');
@@ -188,10 +230,22 @@
     log('再開しました(' + timeTextOf(elapsed) + ')');
   }
 
+  /* 画面から見た重力を、見る向きを変えた砂時計から見た向きに直して送る */
+  function sendGravity() {
+    const angle = (yaw * Math.PI) / 180,
+      c = Math.cos(angle),
+      s = Math.sin(angle);
+    worker.postMessage({
+      type: 'gravity',
+      gravity: [c * gravity.x - s * gravity.z, gravity.y, s * gravity.x + c * gravity.z],
+    });
+  }
   function updateGravity(seconds) {
-    const add = performance.now() < jolt.until ? jolt : { x: 0, y: 0, z: 0 };
-    let x = target.x + add.x,
-      y = target.y + add.y,
+    const isOn = sensor.mode === 'on',
+      sign = isOn && sensor.isInverted ? -1 : 1,
+      add = performance.now() < jolt.until ? jolt : { x: 0, y: 0, z: 0 };
+    let x = (target.x + add.x) * sign,
+      y = (target.y + add.y) * sign,
       z = target.z + add.z;
     if (shake > 0) {
       shakePhase += seconds * 39;
@@ -200,10 +254,12 @@
       z += Math.sin(shakePhase * 1.21) * shake * 0.75;
       shake = Math.max(0, shake - seconds * 1.5);
     }
+    /* つまみで傾ける時は、砂が落ち続ける範囲に抑える。センサーの時は、横に寝かせて止める所まで許す */
     const sideways = Math.hypot(x, z),
-      scale = sideways > 0.32 ? 0.32 / sideways : 1,
+      most = isOn ? 1 : 0.32,
+      scale = sideways > most ? most / sideways : 1,
       blend = 1 - Math.exp(-seconds * 15),
-      next = [x * scale, clamp(y, 0.9, 1.15), z * scale];
+      next = [x * scale, clamp(y, isOn ? -0.2 : 0.9, 1.15), z * scale];
     const change = Math.max(
       Math.abs(next[0] - gravity.x),
       Math.abs(next[1] - gravity.y),
@@ -216,7 +272,25 @@
     gravity.x += (next[0] - gravity.x) * blend;
     gravity.y += (next[1] - gravity.y) * blend;
     gravity.z += (next[2] - gravity.z) * blend;
-    worker.postMessage({ type: 'gravity', gravity: [gravity.x, gravity.y, gravity.z] });
+    sendGravity();
+  }
+
+  /* 端末の向きを見て、逆さになったら砂を返し、傾きに合わせて光と見下ろす角度を変える */
+  function followDevice() {
+    const sign = sensor.isInverted ? -1 : 1,
+      x = target.x * sign,
+      y = target.y * sign;
+    if (y < -0.17 && !flip.isMoving && !flip.isWaiting && state !== 'loading' && state !== 'paused')
+      return invert();
+    sensor.isLying = y < 0.2;
+    /* 20 度までの傾きは手の揺れとみなして無視し、そこから先は真横でちょうど 90 度になるように増やす */
+    const degrees = (Math.atan2(x, y) * 180) / Math.PI,
+      beyond = Math.min(90, (Math.max(0, Math.abs(degrees) - 20) * 90) / 70),
+      roll = Math.round(beyond) * Math.sign(degrees);
+    if (roll === sensor.roll || flip.isWaiting) return;
+    sensor.roll = roll;
+    renderer.setRoll(roll);
+    lookedAt = performance.now();
   }
 
   /* 描ける回数を1秒半ごとに見て、足りなければ細かさを落とす(戻すことはしない。行き来して見た目がちらつくため) */
@@ -244,10 +318,12 @@
     if (!worker || state === 'loading') return;
     if (flip.isMoving) moveFlip(now);
     else if (state === 'running') {
-      elapsed += passed;
+      /* 横に寝かせている間は、本物と同じく砂が止まるので、時間も止める */
+      if (sensor.mode !== 'on' || !sensor.isLying) elapsed += passed;
       showTime();
       watchSpeed(passed);
     }
+    if (sensor.mode === 'on' && renderer) followDevice();
     if (isTilting && state !== 'paused') updateGravity(Math.min(0.1, passed));
     const isMoving = flip.isMoving || now - lookedAt < 120;
     if (!renderer || (!needsDraw && !isMoving)) return;
@@ -275,16 +351,42 @@
   }
 
   function turnView(byYaw, byPitch) {
-    yaw = ((((yaw + byYaw + 180) % 360) + 360) % 360) - 180;
+    yaw = wrapDegrees(yaw + byYaw);
     pitch = clamp(pitch + byPitch, -24, 24);
     if (renderer) renderer.setCamera(yaw, pitch);
+    sendGravity();
     lookedAt = performance.now();
   }
-  /* 砂時計が、上のつまみと下の時間・ボタンに重ならないようにする */
+  /* 画面の中身の向きを決める。センサーを使う時は、画面の自動回転を打ち消して砂時計を端末に固定し、端末が逆さなら 180 度回す */
+  let contentTurn = 0;
+  function placeContent() {
+    const isOn = sensor.mode === 'on',
+      screenTurn = isOn ? (screen.orientation && screen.orientation.angle) || 0 : 0;
+    sensor.isShownInverted = isOn && sensor.isInverted;
+    contentTurn = (sensor.isShownInverted ? 180 : 0) - screenTurn;
+    const content = document.querySelector('.content');
+    content.classList.toggle('is-fixed', isOn);
+    content.classList.toggle('is-sideways', screenTurn % 180 !== 0);
+    content.style.setProperty('--turn', contentTurn + 'deg');
+    if (renderer) {
+      renderer.setCamera(yaw, pitch);
+      if (isOn) followDevice();
+      else {
+        sensor.roll = 0;
+        renderer.setRoll(0);
+      }
+    }
+    placeView();
+  }
+  /* 砂時計が、上のつまみと下の時間・ボタンに重ならないようにする。センサーを使う時は、180 度回しても位置が
+     変わらないように上下を同じ幅にする */
   function placeView() {
     if (!renderer) return;
-    const isBeside = matchMedia('(orientation: landscape) and (max-height: 600px)').matches;
-    renderer.setMargins(isBeside ? 8 : 32, isBeside ? 8 : $('controls').offsetHeight + 4);
+    const isBeside =
+        sensor.mode !== 'on' &&
+        matchMedia('(orientation: landscape) and (max-height: 600px)').matches,
+      bottom = isBeside ? 8 : $('controls').offsetHeight + 4;
+    renderer.setMargins(isBeside ? 8 : sensor.mode === 'on' ? bottom : 32, bottom);
     needsDraw = true;
   }
 
@@ -300,73 +402,125 @@
     $('tiltDepthText').textContent = $('tiltDepthRange').value + '°';
   }
 
-  /* 端末のセンサー: 傾きは重力の向き、動きは振った時の揺れにする */
-  let isSensing = false,
-    hasSample = false;
-  function screenVectorOf(x, y) {
-    const angle = (((screen.orientation && screen.orientation.angle) || 0) * Math.PI) / 180;
-    return [x * Math.cos(angle) + y * Math.sin(angle), -x * Math.sin(angle) + y * Math.cos(angle)];
-  }
+  /* 端末の向き(画面の自動回転の前)での重力。画面が水平に近い(机に置いた)時は上下が決まらないので、直前の向きを保つ */
   function readOrientation(e) {
     if (!Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return;
     const b = (e.beta * Math.PI) / 180,
-      g = (e.gamma * Math.PI) / 180;
-    [target.x, target.y] = screenVectorOf(Math.cos(b) * Math.sin(g), Math.sin(b));
-    target.z = -Math.cos(b) * Math.cos(g);
-    hasSample = isTilting = true;
+      g = (e.gamma * Math.PI) / 180,
+      x = Math.cos(b) * Math.sin(g),
+      y = Math.sin(b),
+      size = Math.hypot(x, y);
+    if (size > 0.35) {
+      target.x = x / size;
+      target.y = y / size;
+    }
+    target.z = 0;
+    isTilting = true;
+    if (sensor.mode === 'waiting') beginSensing();
   }
   function readMotion(e) {
     const a = e.acceleration;
     if (!a || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return;
-    const [x, y] = screenVectorOf(-a.x / 9.81, a.y / 9.81);
+    const x = -a.x / 9.81,
+      y = a.y / 9.81;
+    /* 持ち替える時の小さな動きは数えず、はっきり振った時だけ砂を揺らす */
+    if (Math.hypot(x, y) < 0.25) return;
     jolt.x = clamp(x, -1.2, 1.2) * 0.7;
     jolt.y = clamp(y, -1.2, 1.2) * 0.7;
     jolt.z = Number.isFinite(a.z) ? clamp(-a.z / 9.81, -1.2, 1.2) * 0.7 : 0;
     jolt.until = performance.now() + 180;
     isTilting = true;
   }
+  function setSensorMode(mode) {
+    sensor.mode = mode;
+    $('sensorBtn').textContent = say(
+      mode === 'on' ? 'センサーをオフ' : mode === 'asking' ? 'センサーを許可' : 'センサーをオン',
+    );
+    if (state !== 'loading') showState();
+  }
+  /* 最初のデータが届いたら、砂時計を端末に固定して使い始める */
+  function beginSensing() {
+    sensor.isInverted = false;
+    setSensorMode('on');
+    $('sensorText').textContent = say('端末を逆さにすると砂が落ち、横に寝かせると止まります。');
+    placeContent();
+    log('センサーを開始しました');
+  }
   function stopSensor() {
-    if (!isSensing) return false;
-    isSensing = false;
+    if (sensor.mode === 'off' || sensor.mode === 'asking') return false;
     window.removeEventListener('deviceorientation', readOrientation);
     window.removeEventListener('devicemotion', readMotion);
-    $('sensorBtn').textContent = say('センサーをオン');
-    $('sensorText').textContent = say('手で傾きを決めています。');
+    if (sensor.isInverted) yaw = turnedYawOf(yaw);
+    sensor.isInverted = sensor.isLying = false;
+    setSensorMode('off');
     applyTilt();
+    placeContent();
     return true;
   }
+  /* 向きのデータを待ち始める。ms たっても届かなければ onTimeout を呼ぶ */
+  function listenDevice(ms, onTimeout) {
+    setSensorMode('waiting');
+    window.addEventListener('deviceorientation', readOrientation);
+    window.addEventListener('devicemotion', readMotion);
+    setTimeout(() => {
+      if (sensor.mode !== 'waiting') return;
+      stopSensor();
+      onTimeout();
+    }, ms);
+  }
+  /* ボタンから: iPhone は押した流れの中でしか許可を求められないので、2つを同時に求める */
   async function startSensor() {
     const needSecure = Env.requireSecure('センサー');
     if (needSecure) {
       $('sensorText').textContent = needSecure;
+      setSensorMode('off');
       return;
     }
-    /* iPhone は押した流れの中でしか許可を求められないので、2つを同時に求める */
     const allowed = await Promise.all([
       ToolKit.sensor.permit('orientation'),
       ToolKit.sensor.permit('motion'),
     ]);
     if (!allowed[0]) {
       $('sensorText').textContent = say(
-        'センサーを使えません。ブラウザの設定で許可するか、下のつまみで傾けてください。',
+        'センサーを使えません。ブラウザの設定で許可するか、「ひっくり返す」を使ってください。',
       );
+      setSensorMode('off');
       return;
     }
-    isSensing = true;
-    hasSample = false;
-    window.addEventListener('deviceorientation', readOrientation);
-    if (allowed[1]) window.addEventListener('devicemotion', readMotion);
-    $('sensorBtn').textContent = say('センサーをオフ');
-    $('sensorText').textContent = say('端末の傾きと揺れが、砂に伝わっています。');
-    log('センサーを開始しました');
-    ToolKit.sensor.watchData(
-      2500,
-      () => hasSample || !isSensing,
-      () => {
-        stopSensor();
-        $('sensorText').textContent = say('傾きのデータが届きません。下のつまみで傾けてください。');
+    listenDevice(2500, () => {
+      log.warn('傾き・方位センサーのデータが届きませんでした');
+      $('sensorText').textContent = say(
+        '傾きのデータが届きません。「ひっくり返す」を使ってください。',
+      );
+    });
+  }
+  /* 開いた時: スマホやタブレットなら、押さなくてもセンサーを使い始める。許可が要る端末(iPhone)では何も届かないので、
+     その時だけ許可のボタンを出す。許可を求める関数の有無だけでは決めない(要らない Android の Chrome にもあるため) */
+  function offerSensor() {
+    if (!settings.sensor || !window.isSecureContext || !window.DeviceOrientationEvent) return;
+    if (!matchMedia('(pointer: coarse)').matches) return;
+    listenDevice(1000, () => {
+      if (typeof DeviceOrientationEvent.requestPermission === 'function') setSensorMode('asking');
+    });
+  }
+
+  /* 砂が落ちている間は、触らなくても画面が消えないようにする(対応する端末だけ) */
+  function keepAwake(isOn) {
+    if (!navigator.wakeLock) return;
+    if (!isOn) {
+      if (wakeLock)
+        wakeLock.release().catch(() => log.debug('画面を消さない設定を解けませんでした'));
+      wakeLock = null;
+      return;
+    }
+    if (wakeLock || document.hidden) return;
+    navigator.wakeLock.request('screen').then(
+      (lock) => {
+        if (state !== 'running') return void lock.release();
+        wakeLock = lock;
+        lock.addEventListener('release', () => (wakeLock = null));
       },
-      '傾き・方位センサー',
+      (e) => log.debug('画面を消さない設定にできませんでした: ' + e.message),
     );
   }
 
@@ -384,7 +538,11 @@
         dy = e.clientY - drag.y;
       drag.far += Math.abs(dx) + Math.abs(dy);
       if (drag.far < 8) return;
-      turnView(dx * 0.6, dy * 0.3);
+      /* 画面の中身を回している時は、なぞった向きも合わせて回す */
+      const angle = (-contentTurn * Math.PI) / 180,
+        c = Math.cos(angle),
+        sn = Math.sin(angle);
+      turnView((dx * c - dy * sn) * 0.6, (dx * sn + dy * c) * 0.3);
       drag.x = e.clientX;
       drag.y = e.clientY;
     });
@@ -405,7 +563,9 @@
       e.preventDefault();
       turnView(...move);
     });
-    new ResizeObserver(placeView).observe(canvas);
+    const resizes = new ResizeObserver(placeView);
+    resizes.observe(canvas);
+    resizes.observe($('controls'));
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       renderer = null;
@@ -419,7 +579,10 @@
   }
 
   function connectControls() {
-    $('flipBtn').addEventListener('click', startFlip);
+    $('flipBtn').addEventListener('click', () => {
+      if (sensor.mode === 'asking') startSensor();
+      else startFlip();
+    });
     $('pauseBtn').addEventListener('click', () => (state === 'paused' ? resume() : pause()));
     $('shakeBtn').addEventListener('click', () => {
       shake = 1;
@@ -453,17 +616,28 @@
       $(id).min = -MAX_TILT;
       $(id).max = MAX_TILT;
       $(id).addEventListener('input', () => {
-        stopSensor();
+        if (stopSensor()) log('センサーを停止しました(つまみで傾けたため)');
         applyTilt();
       });
     });
     $('sensorBtn').addEventListener('click', () => {
-      if (stopSensor()) log('センサーを停止しました');
-      else startSensor();
+      settings.sensor = sensor.mode === 'off' || sensor.mode === 'asking';
+      saveSettings();
+      if (!settings.sensor) {
+        stopSensor();
+        log('センサーを停止しました');
+      } else startSensor();
     });
-
+    if (screen.orientation && screen.orientation.addEventListener)
+      screen.orientation.addEventListener('change', placeContent);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) pause('画面が隠れたため');
+      if (document.hidden) {
+        isAwayPaused = state === 'running';
+        pause('画面が隠れたため');
+      } else if (isAwayPaused) {
+        isAwayPaused = false;
+        resume();
+      }
     });
     ToolKit.addCleanup(stopSensor, 'センサー');
   }
@@ -471,8 +645,7 @@
   function openRenderer() {
     renderer = window.HourglassRenderer.createRenderer(canvas, parts, PAGE_COLOR);
     if (!renderer) return false;
-    renderer.setCamera(yaw, pitch);
-    placeView();
+    placeContent();
     return true;
   }
   function showProblem(message) {
@@ -513,6 +686,7 @@
     setColor(settings.color);
     showState();
     createSand();
+    offerSensor();
     requestAnimationFrame(tick);
     log.started('三角形 ' + renderer.trianglesOf() + '枚');
   }

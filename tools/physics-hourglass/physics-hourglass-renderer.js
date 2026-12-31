@@ -24,6 +24,9 @@ precision highp int;
     HEAD +
     `out vec4 outColor;
 float square(float x){return x*x;}
+uniform vec2 roll;
+// 端末を傾けても光は部屋に止まって見えるように、面の向きを部屋の向きに直す
+vec3 roomOf(vec3 n){return vec3(n.x*roll.x-n.y*roll.y,n.x*roll.y+n.y*roll.x,n.z);}
 `;
   const SCREEN_VERTEX =
     HEAD +
@@ -40,7 +43,7 @@ vec4 projectionOf(vec3 v){return vec4(v.x/view.x,view.z-v.y/view.y,-v.z/420.,1.)
     `in vec2 uv;uniform vec3 view;uniform vec3 page;uniform float lift;
 void main(){
  vec2 p=vec2((uv.x*2.-1.)*view.x,(uv.y*2.-1.-view.z)*view.y);
- float glow=exp(-square((p.x+20.)/190.)-square((p.y-70.)/300.));
+ float glow=exp(-square((p.x+20.*roll.x)/190.)-square((p.y-70.*roll.x)/300.));
  float contact=exp(-square(p.x/135.)-square((p.y+284.)/9.));
  float halo=exp(-square((p.x-22.)/165.)-square((p.y+286.)/22.));
  vec3 c=mix(page,vec3(.945,.925,.88),glow*.85)*(1.-(.30*contact+.12*halo)*lift);
@@ -66,7 +69,7 @@ float hashOf(vec3 p){p=fract(p*.1031);p+=dot(p,p.yxz+33.33);return fract((p.x+p.
 float noiseOf(vec3 x){vec3 p=floor(x),f=fract(x);f=f*f*(3.-2.*f);
 return mix(mix(mix(hashOf(p),hashOf(p+vec3(1,0,0)),f.x),mix(hashOf(p+vec3(0,1,0)),hashOf(p+vec3(1,1,0)),f.x),f.y),mix(mix(hashOf(p+vec3(0,0,1)),hashOf(p+vec3(1,0,1)),f.x),mix(hashOf(p+vec3(0,1,1)),hashOf(p+vec3(1,1,1)),f.x),f.y),f.z);}
 void main(){
- vec3 n=normalize(viewNormal);
+ vec3 n=roomOf(normalize(viewNormal));
  vec3 p=upright?place.yxz*vec3(.016,.24,.24):place*vec3(.016,.19,.24);
  float warp=noiseOf(p*.41)*2.9+noiseOf(p*.16)*4.;
  vec3 t=p+warp*vec3(.07,.27,.55);
@@ -118,7 +121,7 @@ void main(){
     `in float size;in float tone;uniform vec3 sandColor;
 void main(){
  vec2 q=gl_PointCoord*2.-1.;float r=dot(q,q);if(r>1.)discard;
- float nz=sqrt(1.-r),light=max(0.,dot(vec3(q,nz),normalize(vec3(-.5,-.6,.8))));
+ float nz=sqrt(1.-r),light=max(0.,dot(roomOf(vec3(q,nz)),normalize(vec3(-.5,-.6,.8))));
  vec3 c=sandColor*(.60+.52*light)*(.76+.43*tone)+vec3(.014)*light;
  c*=.92+.13*fract(sin(dot(gl_FragCoord.xy+tone*73.,vec2(127.1,311.7)))*43758.5453);
  gl_FragDepth=clamp(gl_FragCoord.z-size*nz/840.,0.,1.);
@@ -134,11 +137,12 @@ void main(){
  vec3 n=normalize(viewNormal);
  if(front!=(n.z>=0.))discard;
  float facing=abs(n.z),edge=pow(1.-facing,4.);
- vec3 r=reflect(vec3(0.,0.,-1.),front?n:-n);
+ vec3 lit=roomOf(front?n:-n);
+ vec3 r=reflect(vec3(0.,0.,-1.),lit);
  float large=panelOf(r.xy,vec2(-.58,-.12),vec2(.21,.76),.14)*smoothstep(-.45,.2,r.z);
  if(!front){outColor=vec4(.47,.52,.53,.035+.14*edge+.10*large);return;}
  float narrow=panelOf(r.xy,vec2(.74,-.08),vec2(.075,.7),.08)*smoothstep(-.5,.12,r.z);
- float streak=exp(-square((abs(n.x)-.94)/.032))*(.45+.55*facing);
+ float streak=exp(-square((abs(lit.x)-.94)/.032))*(.45+.55*facing);
  vec2 bend=vec2(n.x,-n.y)*(.003+.009*edge);
  vec3 c=texture(behind,clamp(gl_FragCoord.xy/pixels+bend,vec2(.001),vec2(.999))).rgb*mix(vec3(.984,.996,.996),vec3(.47,.54,.56),edge*.76);
  c=mix(c,vec3(.99,1.,1.),clamp(large*.66+narrow*.80+streak*.34+.0036+.0864*edge,0.,.94));
@@ -269,15 +273,19 @@ void main(){
       smoothDepth = gl.createRenderbuffer(),
       samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
 
-    let look = matrixOf([0, 1, 0], 0),
+    let angles = { yaw: 0, pitch: 0 },
+      look = null,
+      roll = [1, 0],
       level = 0,
       isKept = false,
       hasFrames = false,
       margins = { top: 0, bottom: 0 };
     const view = { turn: 0, sizes: new Float32Array(3), unitPixels: 1 };
 
+    /* 端末に合わせて画面ごと回していることがあるので、回す前の大きさを使う */
+    const sizeOf = () => ({ width: canvas.clientWidth, height: canvas.clientHeight });
     function resize() {
-      const box = canvas.getBoundingClientRect(),
+      const box = sizeOf(),
         ratio = Math.min(
           window.devicePixelRatio || 1,
           QUALITY_LEVELS[level].ratio,
@@ -332,11 +340,23 @@ void main(){
 
     /* 見る向き(度)。左右はたて軸まわり、上下は画面の横軸まわり */
     function setCamera(yaw, pitch) {
-      look = productOf(
-        matrixOf([1, 0, 0], (pitch * Math.PI) / 180),
-        matrixOf([0, 1, 0], (yaw * Math.PI) / 180),
-      );
+      angles = { yaw, pitch };
+      look = null;
       isKept = false;
+    }
+    /* 端末の傾き(度。右へ倒すと正)。光の向きと、見下ろす角度に使う。真横では真正面から見るようにして、
+       逆さになった時に上下を入れ替えても絵がつながるようにする */
+    function setRoll(degrees) {
+      const angle = (degrees * Math.PI) / 180;
+      roll = [Math.cos(angle), Math.sin(angle)];
+      look = null;
+      isKept = false;
+    }
+    function lookOf() {
+      return productOf(
+        matrixOf([1, 0, 0], (angles.pitch * roll[0] * Math.PI) / 180),
+        matrixOf([0, 1, 0], (angles.yaw * Math.PI) / 180),
+      );
     }
     /* 砂時計を置かない上下の幅(CSS の px) */
     function setMargins(top, bottom) {
@@ -346,7 +366,7 @@ void main(){
 
     /* 砂時計が枠に収まる大きさを決める。ひっくり返している間は、横に倒れた幅も入るまで小さくする */
     function fitView(turn) {
-      const box = canvas.getBoundingClientRect(),
+      const box = sizeOf(),
         height = Math.max(1, box.height - margins.top - margins.bottom),
         side = Math.abs(Math.sin(turn)),
         up = Math.abs(Math.cos(turn)),
@@ -381,8 +401,9 @@ void main(){
       gl.clear(gl.DEPTH_BUFFER_BIT);
       backdrop.use();
       gl.uniform3fv(backdrop.placeOf('view'), view.sizes);
+      gl.uniform2fv(backdrop.placeOf('roll'), roll);
       gl.uniform3fv(backdrop.placeOf('page'), page);
-      gl.uniform1f(backdrop.placeOf('lift'), Math.pow(Math.cos(view.turn), 8));
+      gl.uniform1f(backdrop.placeOf('lift'), Math.pow(Math.cos(view.turn) * roll[0], 8));
       gl.bindVertexArray(emptyArray);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.DEPTH_TEST);
@@ -390,6 +411,7 @@ void main(){
       wood.use();
       gl.uniform3fv(wood.placeOf('view'), view.sizes);
       gl.uniformMatrix3fv(wood.placeOf('camera'), false, bodyCamera);
+      gl.uniform2fv(wood.placeOf('roll'), roll);
       gl.uniform2fv(wood.placeOf('posts'), posts);
       drawMeshes(wood, woodMeshes);
     }
@@ -430,6 +452,7 @@ void main(){
     function render(scene) {
       if (gl.isContextLost()) return;
       resize();
+      look = look || lookOf();
       const { width, height } = canvas,
         axis = [Math.cos(scene.axis), 0, Math.sin(scene.axis)],
         bodyCamera = productOf(look, matrixOf(axis, scene.bodyTurn)),
@@ -461,6 +484,7 @@ void main(){
         gl.uniform3fv(sand.placeOf('view'), view.sizes);
         gl.uniformMatrix3fv(sand.placeOf('camera'), false, sandCamera);
         gl.uniform1f(sand.placeOf('unitPixels'), view.unitPixels);
+        gl.uniform2fv(sand.placeOf('roll'), roll);
         gl.uniform1f(sand.placeOf('grains'), grains);
         gl.uniform3fv(sand.placeOf('sandColor'), scene.color);
         gl.bindVertexArray(particleArray);
@@ -473,6 +497,7 @@ void main(){
       glass.use();
       gl.uniform3fv(glass.placeOf('view'), view.sizes);
       gl.uniformMatrix3fv(glass.placeOf('camera'), false, bodyCamera);
+      gl.uniform2fv(glass.placeOf('roll'), roll);
       gl.uniform2f(glass.placeOf('pixels'), width, height);
       gl.uniform1i(glass.placeOf('front'), 0);
       bindTexture(0, behindMap, glass, 'behind');
@@ -496,6 +521,7 @@ void main(){
     return {
       render,
       setCamera,
+      setRoll,
       setMargins,
       lowerQuality,
       levelOf: () => level + 1,

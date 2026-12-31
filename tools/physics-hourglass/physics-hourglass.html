@@ -6,12 +6,12 @@
     <title>砂時計 | アナログをデジタルに</title>
     <meta
       name="description"
-      content="本物と同じく、ひっくり返すと動き出す木製の砂時計です。砂は時間に合わせて流すのではなく、1粒ずつの重力・ぶつかり・摩擦を計算した結果として、約3分で落ちます。"
+      content="本物と同じく、スマホを逆さにすると動き出す木製の砂時計です。砂は時間に合わせて流すのではなく、1粒ずつの重力・ぶつかり・摩擦を計算した結果として、約3分で落ちます。"
     />
     <meta property="og:title" content="砂時計 | アナログをデジタルに" />
     <meta
       property="og:description"
-      content="本物と同じく、ひっくり返すと動き出す木製の砂時計です。砂は時間に合わせて流すのではなく、1粒ずつの重力・ぶつかり・摩擦を計算した結果として、約3分で落ちます。"
+      content="本物と同じく、スマホを逆さにすると動き出す木製の砂時計です。砂は時間に合わせて流すのではなく、1粒ずつの重力・ぶつかり・摩擦を計算した結果として、約3分で落ちます。"
     />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="ja_JP" />
@@ -27,7 +27,7 @@
         "@type": "SoftwareApplication",
         "name": "砂時計",
         "alternateName": ["Physics Hourglass"],
-        "description": "本物と同じく、ひっくり返すと動き出す木製の砂時計です。砂は時間に合わせて流すのではなく、1粒ずつの重力・ぶつかり・摩擦を計算した結果として、約3分で落ちます。",
+        "description": "本物と同じく、スマホを逆さにすると動き出す木製の砂時計です。砂は時間に合わせて流すのではなく、1粒ずつの重力・ぶつかり・摩擦を計算した結果として、約3分で落ちます。",
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "Any (Webブラウザ)",
         "offers": {
@@ -68,7 +68,15 @@
       ></canvas>
       <div class="controls" id="controls">
         <p class="time" id="timeText" role="timer" aria-label="経過時間">00:00</p>
-        <button class="pill primary" id="flipBtn" type="button">ひっくり返す</button>
+        <button
+          class="pill primary"
+          id="flipBtn"
+          type="button"
+          data-texts="ひっくり返す|センサーを許可"
+        >
+          ひっくり返す
+        </button>
+        <p class="guide" id="guideText" hidden>スマホを逆さにすると、砂が落ちます</p>
       </div>
       <p class="problem" id="problemText" role="alert" hidden></p>
     </main>
@@ -126,7 +134,7 @@
             </button>
           </div>
           <p class="setting-note" id="sensorText">
-            センサーを使うと、端末の傾きと揺れが砂に伝わります。
+            センサーを使うと、端末を逆さにした時に砂が落ち、横に寝かせると止まります。
           </p>
           <div class="range-row">
             <label for="tiltSideRange">左右の傾き</label>
@@ -148,7 +156,7 @@
             計算している粒は、本物の砂より大きめです。くびれでは、約3分で落ちるように粒の速さを抑え、画面では1粒を数粒の細かい砂として描いています。
           </p>
           <p>
-            時間は目安です。端末が重いと計算が遅れ、長くかかります。ほかの画面に切り替えている間は止まります。
+            時間は目安です。端末が重いと計算が遅れ、長くかかります。ほかの画面に切り替えている間は止まります。机に置いて平らにした時は、直前の向きのまま落ち続けます。
           </p>
           <label class="check-row"
             ><input id="carrierCheck" type="checkbox" /><span
