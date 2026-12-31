@@ -1,0 +1,317 @@
+/* 物理演算の砂時計の画面 */
+/* このツールの見た目(サイト共通の配色を、ツールに合わせて置き換える): 書斎の机。生成りの紙とウォールナット、砂の金色 */
+:root {
+  --primary: #7a4a21;
+  --on-primary: #ffffff;
+  --primary-container: #f3dcc2;
+  --on-primary-container: #43260c;
+  --secondary-container: #ece1d2;
+  --on-secondary-container: #40342a;
+  --tertiary: #2f6673;
+  --on-tertiary: #ffffff;
+  --surface: #f8f4ed;
+  --on-surface: #221b15;
+  --on-surface-variant: #5a4d42;
+  --surface-container-low: #f3ede3;
+  --surface-container: #ece4d8;
+  --surface-container-high: #e4dbcd;
+  --outline: #7f7165;
+  --outline-variant: #d3c6b7;
+}
+:root[data-theme='dark'] {
+  --primary: #e5c28a;
+  --on-primary: #40290a;
+  --primary-container: #58401d;
+  --on-primary-container: #ffe3b8;
+  --secondary-container: #3b3128;
+  --on-secondary-container: #f0dfcd;
+  --tertiary: #9acfdc;
+  --on-tertiary: #04363f;
+  --surface: #17120e;
+  --on-surface: #f0e7dc;
+  --on-surface-variant: #c5b6a6;
+  --surface-container-low: #1f1914;
+  --surface-container: #272019;
+  --surface-container-high: #322920;
+  --outline: #978777;
+  --outline-variant: #4a3e33;
+}
+.content {
+  flex-direction: column;
+  padding: 16px 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
+  overflow-y: auto;
+}
+.app {
+  max-width: 420px;
+  align-items: center;
+  gap: 16px;
+}
+.stage {
+  position: relative;
+  width: min(100%, calc((100dvh - 330px) * 173 / 315));
+  min-width: 200px;
+  aspect-ratio: 173 / 315;
+}
+/* 砂時計の後ろは撮影台の背景なので、テーマに合わせない */
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--shape-extra-large);
+  background: #b9b1a3;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.stage canvas:active {
+  cursor: grabbing;
+}
+.stage canvas:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.problem {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 16px;
+  color: #221b15;
+  font-size: var(--type-body-medium);
+  text-align: center;
+}
+
+.desk {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.clock {
+  width: min(100%, 260px);
+  text-align: center;
+}
+.clock-time {
+  margin: 0;
+  font-size: var(--type-display-medium);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.clock-note {
+  margin: 4px 0 8px;
+  color: var(--on-surface-variant);
+  font-size: var(--type-body-medium);
+}
+progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: var(--shape-full);
+  background: var(--surface-container-high);
+  appearance: none;
+  overflow: hidden;
+}
+progress::-webkit-progress-bar {
+  background: var(--surface-container-high);
+}
+progress::-webkit-progress-value {
+  background: var(--primary);
+}
+progress::-moz-progress-bar {
+  background: var(--primary);
+}
+.status {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: var(--type-body-medium);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.chip {
+  border: none;
+  cursor: pointer;
+  padding: 8px 14px;
+  border-radius: var(--shape-full);
+  white-space: nowrap;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: var(--type-label-large);
+  font-weight: 500;
+}
+.chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.chip:focus-visible,
+.swatch:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.panel {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: var(--shape-large);
+  background: var(--surface-container-low);
+}
+.panel-title,
+.setting-title {
+  margin: 0 0 8px;
+  font-size: var(--type-title-small);
+  font-weight: 500;
+}
+.panel-title {
+  color: var(--on-surface-variant);
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 0;
+}
+.metrics div {
+  padding: 8px 12px;
+  border-radius: var(--shape-medium);
+  background: var(--surface-container);
+}
+.metrics dt {
+  color: var(--on-surface-variant);
+  font-size: var(--type-label-medium);
+}
+.metrics dd {
+  margin: 0;
+  font-size: var(--type-title-medium);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  justify-items: center;
+  gap: 4px;
+}
+.swatch {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.swatch::before {
+  content: '';
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: auto;
+  border: 1px solid var(--outline);
+  border-radius: 50%;
+  background: var(--swatch);
+}
+.swatch[aria-pressed='true'] {
+  border-color: var(--primary);
+}
+.swatches input {
+  width: 44px;
+  height: 44px;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.help {
+  width: 100%;
+  color: var(--on-surface-variant);
+  font-size: var(--type-body-medium);
+  line-height: 1.6;
+}
+.help summary {
+  width: fit-content;
+  padding: 10px 12px;
+  color: var(--on-surface);
+  font-size: var(--type-title-small);
+  font-weight: 500;
+  cursor: pointer;
+}
+.help h3 {
+  margin: 16px 0 4px;
+  color: var(--on-surface);
+  font-size: var(--type-title-small);
+  font-weight: 500;
+}
+.help p {
+  margin: 8px 0;
+}
+
+.setting {
+  padding: 8px 0 12px;
+}
+.setting input[type='range'] {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+.setting-value {
+  margin: 0;
+  font-size: var(--type-title-medium);
+  font-variant-numeric: tabular-nums;
+}
+.setting-note {
+  margin: 4px 0 8px;
+  color: var(--on-surface-variant);
+  font-size: var(--type-body-small);
+  line-height: 1.5;
+}
+.range-row {
+  display: grid;
+  grid-template-columns: 4em 1fr 3em;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--type-body-medium);
+  font-variant-numeric: tabular-nums;
+}
+.range-row span {
+  text-align: right;
+}
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: var(--type-body-medium);
+}
+.check-row input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--primary);
+}
+
+/* 広い画面と横向き: 砂時計を左、操作を右に置く */
+@media (min-width: 760px), (orientation: landscape) and (max-height: 600px) {
+  .app {
+    flex-direction: row;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 32px;
+    max-width: 900px;
+  }
+  .stage {
+    flex: none;
+    position: sticky;
+    top: 0;
+    width: min(46vw, 400px, calc((100dvh - 72px) * 173 / 315));
+    min-width: 0;
+  }
+  .desk {
+    max-width: 380px;
+  }
+}

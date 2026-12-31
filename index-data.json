@@ -3,5 +3,6 @@
   {"cat": "experiment", "slug": "handwriting-diagnosis", "tags": []},
   {"cat": "experiment", "slug": "impressionist", "tags": []},
   {"cat": "invisible", "slug": "beat-analyzer", "tags": ["needs-https"]},
-  {"cat": "experiment", "slug": "deform-studio", "tags": []}
+  {"cat": "experiment", "slug": "deform-studio", "tags": []},
+  {"cat": "odd", "slug": "physics-hourglass", "tags": []}
 ]

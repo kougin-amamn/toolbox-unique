@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>物理演算の砂時計 | 砂粒の動きを計算する3分計</title>
+    <meta
+      name="description"
+      content="1,175粒の砂の動きを計算して落とす、木製の砂時計です。時間に合わせて砂を流すのではなく、重力・ぶつかり・摩擦だけで落ちて約3分。向きを変えて眺めたり、傾けたり振ったりできます。"
+    />
+    <meta property="og:title" content="物理演算の砂時計 | 砂粒の動きを計算する3分計" />
+    <meta
+      property="og:description"
+      content="1,175粒の砂の動きを計算して落とす、木製の砂時計です。時間に合わせて砂を流すのではなく、重力・ぶつかり・摩擦だけで落ちて約3分。向きを変えて眺めたり、傾けたり振ったりできます。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:image" content="../../og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./app-icon-physics-hourglass.svg" />
+    <link rel="stylesheet" href="../../common/site.css" />
+    <link rel="stylesheet" href="../../common/tool.css" />
+    <link rel="stylesheet" href="./physics-hourglass.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "物理演算の砂時計",
+        "alternateName": ["Physics Hourglass"],
+        "description": "1,175粒の砂の動きを計算して落とす、木製の砂時計です。時間に合わせて砂を流すのではなく、重力・ぶつかり・摩擦だけで落ちて約3分。向きを変えて眺めたり、傾けたり振ったりできます。",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any (Webブラウザ)",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "JPY"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-bar">
+      <img src="./app-icon-physics-hourglass.svg" alt="" />
+      <h1 style="margin: 0; font: inherit; flex: 1">物理演算の砂時計</h1>
+      <button class="dbg-btn" id="setBtn" aria-label="設定" title="設定">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="3" />
+          <path
+            d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+          />
+        </svg>
+      </button>
+    </header>
+    <main class="content">
+      <div class="app">
+        <div class="stage" data-no-ripple>
+          <canvas
+            id="view"
+            tabindex="0"
+            role="img"
+            aria-label="砂時計。ドラッグか矢印キーで向きを変えられます"
+          ></canvas>
+          <p class="problem" id="problemText" role="alert" hidden></p>
+        </div>
+
+        <div class="desk">
+          <div class="clock">
+            <p class="clock-time" id="timeText">00:00</p>
+            <p class="clock-note" id="expectText">目安 約03:00</p>
+            <progress id="progress" value="0" max="1175" aria-label="落ちた砂の割合"></progress>
+          </div>
+          <p class="status" id="statusText" role="status"></p>
+          <button
+            class="pill primary"
+            id="startBtn"
+            type="button"
+            data-texts="開始|一時停止|再開|もう一度"
+          >
+            開始
+          </button>
+          <div class="chips">
+            <button class="chip" id="resetBtn" type="button">リセット</button>
+            <button class="chip" id="shakeBtn" type="button" disabled>振る</button>
+          </div>
+
+          <section class="panel">
+            <h2 class="panel-title">計算の様子</h2>
+            <dl class="metrics">
+              <div>
+                <dt>落ちた砂</dt>
+                <dd id="releasedText">—</dd>
+              </div>
+              <div>
+                <dt>流れの速さ(平均)</dt>
+                <dd id="flowText">—</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="panel">
+            <h2 class="panel-title">砂の色</h2>
+            <div class="swatches">
+              <button
+                class="swatch"
+                type="button"
+                data-color
+                aria-label="黄金"
+                title="黄金"
+              ></button>
+              <button
+                class="swatch"
+                type="button"
+                data-color
+                aria-label="白砂"
+                title="白砂"
+              ></button>
+              <button
+                class="swatch"
+                type="button"
+                data-color
+                aria-label="黒砂"
+                title="黒砂"
+              ></button>
+              <button class="swatch" type="button" data-color aria-label="青" title="青"></button>
+              <button class="swatch" type="button" data-color aria-label="緑" title="緑"></button>
+              <button class="swatch" type="button" data-color aria-label="桃" title="桃"></button>
+              <button class="swatch" type="button" data-color aria-label="紫" title="紫"></button>
+              <input type="color" id="colorInput" aria-label="好きな色" title="好きな色" />
+            </div>
+          </section>
+
+          <details class="help">
+            <summary>仕組みと使い方</summary>
+            <h3>時間に合わせて流していません</h3>
+            <p>
+              砂の1粒ずつに、重力・粒どうしのぶつかり・摩擦・ガラスの壁だけを計算しています。くびれを1粒ずつ通り抜けた結果が、約3分です。傾けたり振ったりすると、かかる時間も変わります。
+            </p>
+            <h3>見えている砂と、計算している粒</h3>
+            <p>
+              計算しているのは大きめの粒です。画面では、その1粒を細かい砂の集まりとして描いています。設定の「計算している粒をそのまま見る」で、実際の粒を見られます。
+            </p>
+            <h3>時間は目安です</h3>
+            <p>
+              正確に測る道具ではありません。端末が重いと計算が遅れ、時間が長くなります。ほかの画面に切り替えると止まります。砂が上へ戻ることはなく、逆さにはできません。
+            </p>
+          </details>
+        </div>
+      </div>
+    </main>
+
+    <div class="sheet" id="settings" hidden>
+      <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="sheet-head">
+          <span id="settingsTitle">設定</span
+          ><button class="sheet-close" id="settingsClose" aria-label="設定を閉じる">×</button>
+        </div>
+        <div class="setting">
+          <h3 class="setting-title"><label for="countRange">砂粒の数</label></h3>
+          <input id="countRange" type="range" step="25" />
+          <p class="setting-value" id="countText"></p>
+          <p class="setting-note">変えると、砂を上に戻して初めからになります。</p>
+        </div>
+        <div class="setting">
+          <h3 class="setting-title">傾き</h3>
+          <button
+            class="chip"
+            id="sensorBtn"
+            type="button"
+            data-texts="センサーを許可|センサーをオン|センサーをオフ"
+          >
+            センサーを許可
+          </button>
+          <p class="setting-note" id="sensorText">端末を傾けたり振ったりして、砂を動かせます。</p>
+          <div class="range-row">
+            <label for="tiltSideRange">左右</label>
+            <input id="tiltSideRange" type="range" value="0" step="1" />
+            <span id="tiltSideText">0°</span>
+          </div>
+          <div class="range-row">
+            <label for="tiltDepthRange">前後</label>
+            <input id="tiltDepthRange" type="range" value="0" step="1" />
+            <span id="tiltDepthText">0°</span>
+          </div>
+        </div>
+        <div class="setting">
+          <h3 class="setting-title">見え方</h3>
+          <label class="check-row"
+            ><input id="carrierCheck" type="checkbox" /><span
+              >計算している粒をそのまま見る</span
+            ></label
+          >
+        </div>
+      </div>
+    </div>
+    <script src="../../common/log.js"></script>
+    <script src="../../common/env.js"></script>
+    <script src="../../common/site.js"></script>
+    <script src="../../common/tool-kit.js"></script>
+    <script>
+      (window.ToolKit && window.ToolKit.media) ||
+        document.body.insertAdjacentHTML(
+          'afterbegin',
+          '<p style="margin:16px;padding:12px 14px;border-radius:12px;background:#fdecec;color:#c93a3a;font:14px/1.6 sans-serif">共通ファイル(common/)を読み込めませんでした。https で配信したページ(または http://127.0.0.1 のローカルサーバー)で開いてください。</p>',
+        );
+    </script>
+    <script src="./physics-hourglass-core.js"></script>
+    <script src="./physics-hourglass-renderer.js"></script>
+    <script src="./physics-hourglass.js"></script>
+  </body>
+</html>

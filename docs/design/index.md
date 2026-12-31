@@ -22,6 +22,7 @@
 * [ほかの道具への切り替え](./tool-switcher.md) - ツールのページのヘッダから、別の道具へ直接移る(common/tool-kit.js)
 * [ビート解析](./beat-analyzer.md) - 曲の拍の時刻とテンポを自前の解析で求め、再生に合わせた光・波形・テンポの変化・拍の一覧で見せる(tools/beat-analyzer)
 * [デフォルメ工房](./deform-studio.md) - 画像を平らな色の面にし、形を単純に・輪郭線を太く・選んだ所を大きく(小さく)ゆがめてデフォルメする(tools/deform-studio)
+* [物理演算の砂時計](./physics-hourglass.md) - 砂粒の動きを1粒ずつ計算し、約3分かけて落とす木製の砂時計(tools/physics-hourglass)
 
 ## 引き継いだ設計書について
 
