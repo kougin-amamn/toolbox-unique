@@ -60,6 +60,36 @@
     return isCard ? { id: value.id, name: value.name, rows: value.rows } : null;
   }
 
+  /* 歯の高さ(Hz)。C5 から2オクターブの幹音。手作りの歯らしく、歯ごとに最大 2.5 セントずらす(いつも同じずれ) */
+  const SCALE = [0, 2, 4, 5, 7, 9, 11];
+  function frequencyOf(tooth) {
+    const semitones = SCALE[tooth % 7] + 12 * Math.floor(tooth / 7);
+    const cents = ((tooth * 7) % 11) / 2 - 2.5;
+    return 523.251 * 2 ** ((semitones + cents / 100) / 12);
+  }
+
+  /* 歯を1回弾いた音。片側を留めた棒の振動(基音と約 6.27 倍・約 17.55 倍)を、高い成分ほど早く消して足す */
+  const PARTIALS = [
+    { ratio: 1, gain: 0.62, decay: 1 },
+    { ratio: 6.27, gain: 0.16, decay: 5 },
+    { ratio: 17.55, gain: 0.05, decay: 16 },
+  ];
+  const TONE_SECONDS = 3;
+  function toneOf(tooth, sampleRate) {
+    const tone = new Float32Array(Math.round(TONE_SECONDS * sampleRate));
+    const frequency = frequencyOf(tooth);
+    const speed = 2.1 + tooth * 0.12 + ((tooth * 5) % 7) * 0.04; // 高い歯ほど早く消える
+    for (const { ratio, gain, decay } of PARTIALS) {
+      const pitch = frequency * ratio;
+      if (pitch > sampleRate * 0.45) continue;
+      for (let i = 0; i < tone.length; i++) {
+        const t = i / sampleRate;
+        tone[i] += gain * Math.exp(-speed * decay * t) * Math.sin(2 * Math.PI * pitch * t);
+      }
+    }
+    return tone;
+  }
+
   root.MusicBoxCore = {
     ROWS,
     TEETH,
@@ -72,6 +102,8 @@
     canPluck,
     turnOf,
     parseCard,
+    frequencyOf,
+    toneOf,
   };
   if (typeof module !== 'undefined') module.exports = root.MusicBoxCore;
 })(typeof window !== 'undefined' ? window : globalThis);

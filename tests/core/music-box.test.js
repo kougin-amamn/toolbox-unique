@@ -49,3 +49,18 @@ for (const bad of [
   { ...tune, rows: tune.rows.map(() => '9') },
 ])
   a.equal(C.parseCard(bad), null, 'T-05 形が違う');
+
+/* T-06 */
+a.ok(Math.abs(C.frequencyOf(0) - 523.25) < 2, 'T-06 低い端は C5');
+a.ok(Math.abs(C.frequencyOf(14) - 2093) < 8, 'T-06 高い端は C7');
+for (let tooth = 0; tooth < C.TEETH; tooth++) {
+  const tone = C.toneOf(tooth, 48000);
+  const peak = tone.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  a.ok(peak > 0.1 && peak <= 1, `T-06 ${tooth}: 大きさ`);
+  a.equal(tone[0], 0, `T-06 ${tooth}: 0 から始まる`);
+  a.ok(
+    tone.slice(-480).every((v) => Math.abs(v) < 0.002),
+    `T-06 ${tooth}: 終わりが静か`,
+  );
+  a.deepEqual(C.toneOf(tooth, 48000), tone, `T-06 ${tooth}: いつも同じ音`);
+}
