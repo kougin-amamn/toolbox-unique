@@ -200,9 +200,9 @@
     return isInside ? { row, tooth } : null;
   }
 
-  /* ます目を次の状態にする。穴が開いたら、切る音の後にその音を鳴らす */
+  /* ます目を次の状態にする。穴が開いたら、切る音の後にその音を鳴らす。変えられなかった時は false */
   function punch(row, tooth) {
-    if (!ownCard()) return;
+    if (!ownCard()) return false;
     replaceCard(C.toggleCell(state.card, row, tooth));
     planSave();
     const isOpened = C.isHole(state.card.rows[row][tooth]);
@@ -217,6 +217,7 @@
       `${row + 1}行目の${NOTES.ja[tooth % 7]}に${isOpened ? '穴を開けました' : 'テープを貼りました'}`,
     );
     requestDraw();
+    return true;
   }
 
   /* 紙を切る短い音 */
@@ -263,6 +264,7 @@
     const wasCoasting = Math.abs(hand.speed) > 2;
     dropHand();
     glideFrom = null;
+    cursor.isShown = false;
     const { x, y } = pointIn(e);
     Object.assign(hand, { pointer: e.pointerId, x, y, startX: x, startY: y });
     /* 勢いで進む紙を止めるために触れた時は、穴を開けない */
@@ -312,6 +314,52 @@
       requestDraw();
     });
   paper.addEventListener('contextmenu', (e) => e.preventDefault()); // 長押しでメニューを出さない
+
+  /* ---- キーボード ---- */
+  const cursor = { row: 0, tooth: 0, isShown: false };
+  const STEPS = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1] };
+  function announce(text) {
+    $('liveText').textContent = say(text, { 行: cursor.row + 1, 音: noteOf(cursor.tooth) });
+  }
+  const hasHoleAtCursor = () => C.isHole(state.card.rows[cursor.row][cursor.tooth]);
+  /* 選んだ行が見えるように、紙を動かす */
+  function showCursor() {
+    const seen = Math.max(1, Math.floor(layout.comb / layout.pitch) - 1);
+    const wanted = clamp(state.position, cursor.row + 1 - seen, cursor.row);
+    hand.speed = 0;
+    glideFrom = null;
+    movePaper(wanted - state.position, false);
+    cursor.isShown = true;
+    requestDraw();
+  }
+  paper.addEventListener('keydown', (e) => {
+    if (!state.card || e.ctrlKey || e.metaKey || e.altKey) return;
+    const step = STEPS[e.key];
+    if (!step && e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    if (step) {
+      cursor.row = clamp(cursor.row + step[0], 0, C.ROWS - 1);
+      cursor.tooth = clamp(cursor.tooth + step[1], 0, C.TEETH - 1);
+      announce(hasHoleAtCursor() ? '{行}行目 {音} 穴があります' : '{行}行目 {音}');
+    } else if (!e.repeat && punch(cursor.row, cursor.tooth)) {
+      announce(
+        hasHoleAtCursor() ? '{行}行目 {音} 穴を開けました' : '{行}行目 {音} テープでふさぎました',
+      );
+    }
+    showCursor();
+  });
+  paper.addEventListener('blur', () => {
+    cursor.isShown = false;
+    requestDraw();
+  });
+  crank.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const isForward = e.key === 'ArrowRight' || e.key === 'ArrowUp',
+      isBack = e.key === 'ArrowLeft' || e.key === 'ArrowDown';
+    if (!isForward && !isBack) return;
+    e.preventDefault();
+    turnCrank(((isForward ? 1 : -1) * 360) / C.ROWS_PER_TURN);
+  });
 
   /* iPhone と Android では、指を離した時に初めて音を使えるようになる */
   for (const type of ['pointerdown', 'pointerup', 'keydown'])
@@ -427,6 +475,13 @@
     for (let row = firstRow; row < lastRow; row++)
       for (let tooth = 0; tooth < C.TEETH; tooth++)
         drawCell(state.card.rows[row][tooth], xOf(tooth), yOf(row), row * C.TEETH + tooth);
+
+    if (cursor.isShown) {
+      ctx.strokeStyle = '#a3341f';
+      ctx.lineWidth = 2.5;
+      const size = pitch * 0.96;
+      ctx.strokeRect(xOf(cursor.tooth) - size / 2, yOf(cursor.row) - size / 2, size, size);
+    }
 
     /* 箱に入っていく所の影 */
     const shade = ctx.createLinearGradient(0, layout.comb - 16, 0, layout.comb);

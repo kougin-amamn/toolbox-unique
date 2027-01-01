@@ -65,9 +65,10 @@
           data-no-ripple
           tabindex="0"
           role="application"
-          aria-label="紙のカード。タップすると穴が開き、縦に動かすと紙を送ります"
+          aria-label="紙のカード。タップすると穴が開き、縦に動かすと紙を送ります。矢印キーで場所を選び、Enter で開けます"
         ></canvas>
         <p class="lens-text" id="lensText" hidden></p>
+        <p class="live-text" id="liveText" aria-live="polite"></p>
       </div>
       <div class="box">
         <canvas id="wood" aria-hidden="true"></canvas>
@@ -76,7 +77,7 @@
           data-no-ripple
           tabindex="0"
           role="slider"
-          aria-label="ハンドル。回すと紙が進んで鳴ります"
+          aria-label="ハンドル。回すか右矢印キーで、紙が進んで鳴ります"
           aria-valuemin="0"
           aria-valuemax="128"
           aria-valuenow="0"

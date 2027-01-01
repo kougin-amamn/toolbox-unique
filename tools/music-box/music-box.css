@@ -92,6 +92,16 @@ body {
   white-space: nowrap;
   pointer-events: none;
 }
+/* 読み上げだけに使う文。見た目には出さない */
+.live-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 .box {
   position: relative;

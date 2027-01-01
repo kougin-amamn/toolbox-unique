@@ -91,7 +91,7 @@ async function checkCranking(site, locale, problems) {
   expect((await hands.card()) === 'twinkle', 'R-09 初めに見本が入っていない');
   const shown = await page.evaluate(() =>
     [...document.querySelectorAll('main [id]')]
-      .filter((el) => el.checkVisibility() && !el.closest('[aria-hidden]'))
+      .filter((el) => el.checkVisibility() && !el.closest('[aria-hidden], .live-text'))
       .map((el) => el.id)
       .join(' '),
   );
@@ -324,6 +324,52 @@ async function checkKeeping(site, locale, problems) {
   await full.context.close();
 }
 
+async function checkKeyboard(site, locale, problems) {
+  const { page, logs, context } = await site.open(PAGE, { locale, wait: 100, init: countPlucks });
+  const hands = handsOf(page);
+  const expect = (isGood, what) => isGood || problems.push(`${locale}: ${what}`);
+  await page.waitForSelector('#paper[data-card]');
+  await page.waitForFunction(() => window.I18n && I18n.isReady());
+  const live = async () => (await page.textContent('#liveText')).trim();
+  const isJapanese = locale === 'ja-JP';
+  const press = async (...keys) => {
+    for (const key of keys) await page.keyboard.press(key);
+    await page.waitForTimeout(200);
+  };
+
+  /* 紙: 選ぶ場所は1行目の低いドから始まる。上が先の行、右が高い音 */
+  await page.focus('#paper');
+  await press('ArrowUp', 'ArrowUp', 'ArrowRight');
+  const opened = isJapanese ? '3行目 レ 穴を開けました' : 'Row 3, D: hole punched';
+  const taped = isJapanese ? '3行目 レ テープでふさぎました' : 'Row 3, D: covered with tape';
+  const plucked = await hands.plucksIn(() => press('Enter'));
+  expect((await live()) === opened, `R-10 開けた知らせ(${await live()})`);
+  expect(plucked === 1, 'R-10 キーで開けた時に鳴らない');
+  await press('Enter');
+  expect((await live()) === taped, `R-10 ふさいだ知らせ(${await live()})`);
+
+  /* 見えない行を選ぶと、紙が付いてくる */
+  for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowUp');
+  await page.waitForTimeout(200);
+  expect((await hands.position()) > 20, 'R-10 選んだ行が画面の外に出る');
+  for (let i = 0; i < 60; i++) await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(200);
+  expect((await hands.position()) === 0, 'R-10 紙が頭へ戻らない');
+
+  /* ハンドル */
+  await page.focus('#crank');
+  const sounded = await hands.plucksIn(() => press('ArrowRight'));
+  expect(sounded === holesIn(sample.rows.slice(0, 1)), `R-10 1行進めた時の音(${sounded})`);
+  const row = () => page.getAttribute('#crank', 'aria-valuenow');
+  expect((await row()) === '1', `R-10 行の番号(${await row()})`);
+  await press('ArrowLeft');
+  expect((await row()) === '0', 'R-10 キーで戻らない');
+
+  const errors = splitErrors(logs).real;
+  if (errors.length) problems.push(`${locale}: エラー ${errors.join(' / ')}`);
+  await context.close();
+}
+
 (async () => {
   const site = await launch();
   const problems = [];
@@ -332,6 +378,7 @@ async function checkKeeping(site, locale, problems) {
       await checkCranking(site, locale, problems);
       await checkPunching(site, locale, problems);
       await checkKeeping(site, locale, problems);
+      await checkKeyboard(site, locale, problems);
     }
   } finally {
     await site.close();
