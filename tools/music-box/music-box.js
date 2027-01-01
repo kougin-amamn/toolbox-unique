@@ -24,7 +24,8 @@
   const TONE_RATE = 44100; // 端末の周波数と違っても、鳴らす時に直される
   const sound = {
     context: null,
-    output: null,
+    output: null, // 歯の音をまとめる所
+    volume: null,
     buffers: [],
     playing: [],
     lastTimes: Array(C.TEETH).fill(null), // 歯が最後に鳴った、音の時計の時刻
@@ -56,13 +57,16 @@
       limiter.attack.value = 0.001;
       limiter.release.value = 0.15;
       sound.output = sound.context.createGain();
-      sound.output.gain.value = gainOf(keep.volume);
-      sound.output.connect(body).connect(limiter).connect(sound.context.destination);
+      /* 音量は圧縮の後に掛ける。先に掛けると、小さくしても山があまり下がらない */
+      sound.volume = sound.context.createGain();
+      sound.volume.gain.value = gainOf(keep.volume);
+      sound.output.connect(body).connect(limiter).connect(sound.volume);
+      sound.volume.connect(sound.context.destination);
       sound.context.onstatechange = onSoundChange;
     }
     if (sound.context.state !== 'running') sound.context.resume().catch(() => {});
   }
-  const gainOf = (volume) => (volume / 100) ** 2 * 1.1; // 80 で約 0.7。耳に合わせて、小さい方を細かくする
+  const gainOf = (volume) => (volume / 100) ** 1.5 * 0.75; // 耳に合わせて、小さい方を細かくする
   const canSound = () => !!sound.context && sound.context.state === 'running';
 
   function bufferOf(tooth) {
@@ -843,7 +847,7 @@
   });
   $('volumeRange').addEventListener('input', (e) => {
     keep.volume = Number(e.target.value);
-    if (sound.output) sound.output.gain.value = gainOf(keep.volume);
+    if (sound.volume) sound.volume.gain.value = gainOf(keep.volume);
     planSave();
   });
 
