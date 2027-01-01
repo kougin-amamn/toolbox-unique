@@ -14,7 +14,8 @@
   let pendingRows = 0, // ハンドルが回したぶん。次の1コマで紙に渡す
     lastFrame = 0,
     isAsked = false;
-  let hasCranked = false;
+  let hasCranked = false,
+    hasPunched = false;
 
   /* ---- 音 ---- */
   const TONE_RATE = 44100; // 端末の周波数と違っても、鳴らす時に直される
@@ -108,6 +109,7 @@
     /* しばらく止まっていた後の1コマ目は、1/60 秒ぶんの動きとみなす */
     const seconds = now - lastFrame < 100 ? (now - lastFrame) / 1000 : 1 / 60;
     lastFrame = now;
+    coast(seconds);
     if (pendingRows) {
       const rows = pendingRows;
       pendingRows = 0;
@@ -116,7 +118,8 @@
     glide(now);
     showPosition();
     draw(now);
-    if (glideFrom || quivers.some((start) => now - start < QUIVER_MS)) requestDraw();
+    const isRinging = quivers.some((start) => now - start < QUIVER_MS);
+    if (glideFrom || hand.speed || isRinging || now - chip.start < CHIP_MS) requestDraw();
   }
 
   /* 紙を頭まで、音を出さずに戻す */
@@ -154,10 +157,12 @@
     crank.style.setProperty('--angle', grip.turned + 'deg');
     pendingRows += (degrees / 360) * C.ROWS_PER_TURN;
     glideFrom = null;
+    dropHand();
     requestDraw();
   }
   crank.addEventListener('pointerdown', (e) => {
     if (grip.pointer !== null || e.button > 0) return;
+    dropHand();
     grip.pointer = e.pointerId;
     grip.angle = angleAt(e);
     crank.setPointerCapture(e.pointerId);
@@ -177,6 +182,131 @@
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
     crank.addEventListener(type, releaseCrank);
 
+  /* ---- 紙に触れる ---- */
+  const TAP_SLOP = 8, // これより動いたら、紙を送る操作(px)
+    LENS_DELAY = 350; // これより長く止まっていたら、拡大(ms)
+  /* mode は null / touching(まだ決まらない)/ feeding(紙を送る)/ aiming(拡大して選ぶ)。speed は離した後に紙が進む勢い(行/秒) */
+  const hand = { pointer: null, mode: null, x: 0, y: 0, startX: 0, startY: 0 };
+  hand.speed = hand.release = hand.movedAt = hand.timer = 0;
+
+  function cellAt(x, y) {
+    const tooth = Math.round((x - layout.left) / layout.pitch) - 1,
+      row = Math.floor(state.position + (layout.comb - y) / layout.pitch);
+    const isInside = y < layout.comb && tooth >= 0 && tooth < C.TEETH && row >= 0 && row < C.ROWS;
+    return isInside ? { row, tooth } : null;
+  }
+
+  /* ます目を次の状態にする。穴が開いたら、切る音の後にその音を鳴らす */
+  function punch(row, tooth) {
+    state.card = C.toggleCell(state.card, row, tooth);
+    const isOpened = C.isHole(state.card.rows[row][tooth]);
+    if (isOpened) {
+      hasPunched = true;
+      Object.assign(chip, { start: performance.now(), row, tooth });
+      ToolKit.vibrate();
+      cut();
+      pluck(tooth, soundTime() + 0.06);
+    }
+    log(
+      `${row + 1}行目の${NOTES.ja[tooth % 7]}に${isOpened ? '穴を開けました' : 'テープを貼りました'}`,
+    );
+    requestDraw();
+  }
+
+  /* 紙を切る短い音 */
+  function cut() {
+    if (!canSound()) return;
+    const source = sound.context.createBufferSource(),
+      gain = sound.context.createGain();
+    if (!sound.cut) {
+      const length = Math.round(TONE_RATE * 0.04);
+      const noise = Float32Array.from(
+        { length },
+        (_, i) => (Math.random() * 2 - 1) * (1 - i / length) ** 4,
+      );
+      sound.cut = new AudioBuffer({ length, sampleRate: TONE_RATE });
+      sound.cut.copyToChannel(noise, 0);
+    }
+    source.buffer = sound.cut;
+    gain.gain.value = 0.35;
+    source.connect(gain).connect(sound.output);
+    source.start();
+  }
+
+  /* 紙に触れている操作をやめる(穴は開けない) */
+  function dropHand() {
+    clearTimeout(hand.timer);
+    hand.pointer = hand.mode = null;
+    hand.speed = hand.release = 0;
+  }
+  /* 勢いを付けて離した紙が、だんだん止まる */
+  function coast(seconds) {
+    if (!hand.speed) return;
+    movePaper(hand.speed * seconds, false);
+    hand.speed *= Math.exp(-3.2 * seconds);
+    const isAtEdge = state.position === 0 || state.position === C.ROWS;
+    if (Math.abs(hand.speed) < 0.4 || isAtEdge) hand.speed = 0;
+  }
+  function pointIn(e) {
+    const box = paper.getBoundingClientRect();
+    return { x: e.clientX - box.left, y: e.clientY - box.top };
+  }
+
+  paper.addEventListener('pointerdown', (e) => {
+    if (hand.pointer !== null || grip.pointer !== null || e.button > 0 || !state.card) return;
+    const wasCoasting = Math.abs(hand.speed) > 2;
+    dropHand();
+    glideFrom = null;
+    const { x, y } = pointIn(e);
+    Object.assign(hand, { pointer: e.pointerId, x, y, startX: x, startY: y });
+    /* 勢いで進む紙を止めるために触れた時は、穴を開けない */
+    hand.mode = wasCoasting ? 'feeding' : 'touching';
+    paper.setPointerCapture(e.pointerId);
+    if (wasCoasting) return;
+    hand.timer = setTimeout(() => {
+      hand.mode = 'aiming';
+      requestDraw();
+    }, LENS_DELAY);
+  });
+  paper.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== hand.pointer) return;
+    const { x, y } = pointIn(e);
+    if (hand.mode === 'touching' && Math.hypot(x - hand.startX, y - hand.startY) > TAP_SLOP) {
+      clearTimeout(hand.timer);
+      hand.mode = 'feeding';
+      hand.movedAt = e.timeStamp;
+    }
+    if (hand.mode === 'feeding') {
+      const rows = (y - hand.y) / layout.pitch,
+        seconds = Math.max(0.004, (e.timeStamp - hand.movedAt) / 1000);
+      movePaper(rows, false);
+      hand.release = clamp(rows / seconds, -60, 60);
+      hand.movedAt = e.timeStamp;
+    }
+    if (hand.mode !== 'touching') {
+      hand.x = x;
+      hand.y = y;
+      requestDraw();
+    }
+  });
+  paper.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== hand.pointer) return;
+    const { mode, x, y, release } = hand;
+    const isFlung = mode === 'feeding' && e.timeStamp - hand.movedAt < 60 && !isCalm;
+    dropHand();
+    if (isFlung) hand.speed = release;
+    const cell = mode === 'feeding' ? null : cellAt(x, y);
+    if (cell) punch(cell.row, cell.tooth);
+    requestDraw();
+  });
+  for (const type of ['pointercancel', 'lostpointercapture'])
+    paper.addEventListener(type, (e) => {
+      if (e.pointerId !== hand.pointer) return;
+      dropHand();
+      requestDraw();
+    });
+  paper.addEventListener('contextmenu', (e) => e.preventDefault()); // 長押しでメニューを出さない
+
   /* iPhone と Android では、指を離した時に初めて音を使えるようになる */
   for (const type of ['pointerdown', 'pointerup', 'keydown'])
     document.addEventListener(type, wakeSound, { passive: true });
@@ -193,7 +323,8 @@
   }
   function guideOf() {
     if (hasCranked && !canSound()) return '一度画面をタップすると音が出ます';
-    return hasCranked ? '' : 'ハンドルを回すと鳴ります';
+    if (!hasCranked) return 'ハンドルを回すと鳴ります';
+    return hasPunched ? '' : '紙をタップすると穴が開きます';
   }
   function showGuide() {
     const isAtEnd = state.position >= C.ROWS;
@@ -216,6 +347,8 @@
   const MARGIN_ROWS = 4; // カードの前と後ろの、穴を開けられない紙
   const QUIVER_MS = 420;
   const quivers = Array(C.TEETH).fill(-Infinity); // 歯が最後に弾かれた時刻
+  const CHIP_MS = 520;
+  const chip = { start: -Infinity, row: 0, tooth: 0 }; // 切り落とした丸い紙
   const layout = { width: 0, height: 0, ratio: 1, pitch: 0, left: 0, comb: 0 };
 
   function measure() {
@@ -328,6 +461,68 @@
     ctx.fill();
   }
 
+  /* 切り落とした丸い紙が、回りながら落ちる */
+  function drawChip(now) {
+    const age = (now - chip.start) / CHIP_MS;
+    if (isCalm || age < 0 || age >= 1) return;
+    const r = layout.pitch * 0.3;
+    ctx.save();
+    ctx.globalAlpha = 1 - age ** 3;
+    ctx.translate(xOf(chip.tooth) + age * 14, yOf(chip.row) + age * age * 120);
+    ctx.rotate(age * 5);
+    ctx.fillStyle = '#fffaf0';
+    ctx.strokeStyle = 'rgba(112, 74, 32, 0.6)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * (0.35 + 0.65 * Math.abs(Math.cos(age * 9))), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /* 長押しの拡大。指で隠れないように、指の上(上が狭ければ横)に丸く出す */
+  const LENS = { radius: 62, scale: 2.1, distance: 104 };
+  function drawLens() {
+    const cell = hand.mode === 'aiming' ? cellAt(hand.x, hand.y) : null;
+    $('lensText').hidden = !cell;
+    if (!cell) return;
+    const { radius, scale, distance } = LENS;
+    const x = xOf(cell.tooth),
+      y = yOf(cell.row);
+    let lensX = clamp(hand.x, radius + 4, layout.width - radius - 4),
+      lensY = hand.y - distance;
+    if (lensY < radius + 34) {
+      lensY = radius + 34;
+      if (hand.y - lensY < distance - 20)
+        lensX = hand.x > layout.width / 2 ? hand.x - distance : hand.x + distance;
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(lensX, lensY, radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#ccc4b5';
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.translate(lensX, lensY);
+    ctx.scale(scale, scale);
+    ctx.translate(-x, -y);
+    drawPaper();
+    ctx.strokeStyle = '#a3341f';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(x, y, layout.pitch * 0.42, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = '#4f3018';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(lensX, lensY, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    const name = $('lensText');
+    name.textContent = noteOf(cell.tooth);
+    name.style.transform = `translate(${lensX}px, ${lensY - radius - 2}px) translate(-50%, -100%)`;
+  }
+
   /* 櫛歯。低い音ほど長い。弾かれた歯は横に震える */
   const NOTES = { ja: ['ド', 'レ', 'ミ', 'ファ', 'ソ', 'ラ', 'シ'], en: [...'CDEFGAB'] };
   const noteOf = (tooth) => NOTES[window.I18n && I18n.language === 'en' ? 'en' : 'ja'][tooth % 7];
@@ -388,7 +583,9 @@
     ctx.setTransform(layout.ratio, 0, 0, layout.ratio, 0, 0);
     ctx.clearRect(0, 0, layout.width, layout.height);
     drawPaper();
+    drawChip(now);
     drawComb(now);
+    drawLens();
   }
 
   /* 箱の木目。大きさが変わった時だけ描く */

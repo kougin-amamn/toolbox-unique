@@ -50,6 +50,27 @@ function handsOf(page) {
       await hands.swing(0, degrees);
       await page.mouse.up();
     },
+    /* ます目のまん中の点。紙の左右には半列ずつの余白があり、下の端の 74px は櫛歯 */
+    cellPoint: async (row, tooth) => {
+      const box = await page.locator('#paper').boundingBox();
+      const paperWidth = Math.min(box.width - 12, 560),
+        pitch = paperWidth / (C.TEETH + 1);
+      const position = await hands.position();
+      return [
+        box.x + (box.width - paperWidth) / 2 + (tooth + 1) * pitch,
+        box.y + box.height - 74 - (row + 0.5 - position) * pitch,
+      ];
+    },
+    tap: async (row, tooth) => {
+      await page.mouse.click(...(await hands.cellPoint(row, tooth)));
+      await page.waitForTimeout(150);
+    },
+    /* turn() の間に鳴った数 */
+    plucksIn: async (action) => {
+      const before = await hands.plucks();
+      await action();
+      return (await hands.plucks()) - before;
+    },
     /* 音を使えるようにする(ハンドルを押して離すだけ。紙は動かない) */
     wake: async () => {
       await hands.turn(0);
@@ -110,11 +131,106 @@ async function checkCranking(site, locale, problems) {
   await context.close();
 }
 
+async function checkPunching(site, locale, problems) {
+  const { page, logs, context } = await site.open(PAGE, { locale, wait: 100, init: countPlucks });
+  const hands = handsOf(page);
+  const expect = (isGood, what) => isGood || problems.push(`${locale}: ${what}`);
+  await page.waitForSelector('#paper[data-card]');
+  await hands.wake();
+  const original = holesIn(sample.rows.slice(0, 8));
+  const turnBoth = async () => {
+    const count = await hands.plucksIn(() => hands.turn(360));
+    await hands.turn(-360);
+    return count;
+  };
+
+  /* 空いた所(5行目のレ)を押すと穴が開いて1回鳴り、もう一度押すとふさがる */
+  expect((await hands.plucksIn(() => hands.tap(5, 1))) === 1, 'R-01 開けた時に1回鳴らない');
+  expect((await turnBoth()) === original + 1, 'R-01 開けた穴が鳴らない');
+  expect((await hands.plucksIn(() => hands.tap(5, 1))) === 0, 'R-02 ふさいだ時に鳴る');
+  expect((await turnBoth()) === original, 'R-02 ふさいだ穴が鳴る');
+  await hands.tap(5, 1);
+  expect((await turnBoth()) === original + 1, 'R-02 テープの上から開けた穴が鳴らない');
+  await hands.tap(5, 1);
+
+  /* 紙を縦に動かす: 鳴らず、穴も開かない */
+  const [x, y] = await hands.cellPoint(9, 1);
+  const pitch = y - (await hands.cellPoint(10, 1))[1];
+  const dragged = await hands.plucksIn(async () => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + pitch * 4, { steps: 8 });
+    await page.waitForTimeout(150); // 止めてから離す(勢いを付けない)
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+  });
+  expect(dragged === 0, 'R-06 紙を動かした時に鳴る');
+  expect(near(await hands.position(), 4), `R-06 紙が指に付いてこない(${await hands.position()})`);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - pitch * 4, { steps: 8 });
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  expect((await turnBoth()) === original, 'R-06 紙を動かした時に穴が変わる');
+
+  /* 長押し: 音の名前が出て、ずらした所に開く */
+  await page.mouse.move(...(await hands.cellPoint(6, 1)));
+  await page.mouse.down();
+  await page.waitForTimeout(500);
+  const names = locale === 'ja-JP' ? ['レ', 'ミ'] : ['D', 'E'];
+  const lens = async () => (await page.textContent('#lensText')).trim();
+  expect(await page.isVisible('#lensText'), 'R-07 長押しで拡大が出ない');
+  expect((await lens()) === names[0], `R-07 音の名前(${await lens()})`);
+  await page.mouse.move(...(await hands.cellPoint(6, 2)), { steps: 4 });
+  await page.waitForTimeout(80);
+  expect((await lens()) === names[1], `R-07 ずらした時の名前(${await lens()})`);
+  expect((await hands.plucksIn(() => page.mouse.up())) === 1, 'R-07 離した所に開かない');
+  expect(!(await page.isVisible('#lensText')), 'R-07 離しても拡大が残る');
+  expect((await turnBoth()) === original + 1, 'R-07 開いた穴の数');
+
+  /* ハンドルを持っている間に、別の指で紙に触れる */
+  await hands.holdCrank(0);
+  const held = await hands.position();
+  const [fingerX, fingerY] = await hands.cellPoint(7, 1);
+  await page.evaluate(
+    ([clientX, clientY]) => {
+      const touch = (type, dy) =>
+        document.getElementById('paper').dispatchEvent(
+          new PointerEvent(type, {
+            pointerId: 9,
+            pointerType: 'touch',
+            bubbles: true,
+            clientX,
+            clientY: clientY + dy,
+          }),
+        );
+      touch('pointerdown', 0);
+      touch('pointerup', 0);
+      touch('pointerdown', 0);
+      touch('pointermove', 60);
+      touch('pointerup', 60);
+    },
+    [fingerX, fingerY],
+  );
+  await page.waitForTimeout(200);
+  await page.mouse.up();
+  expect((await hands.position()) === held, 'R-06 回している間に別の指で紙が動く');
+  expect((await turnBoth()) === original + 1, 'R-01 回している間に別の指で穴が開く');
+
+  const errors = splitErrors(logs).real;
+  if (errors.length) problems.push(`${locale}: エラー ${errors.join(' / ')}`);
+  await context.close();
+}
+
 (async () => {
   const site = await launch();
   const problems = [];
   try {
-    for (const locale of ['ja-JP', 'en-US']) await checkCranking(site, locale, problems);
+    for (const locale of ['ja-JP', 'en-US']) {
+      await checkCranking(site, locale, problems);
+      await checkPunching(site, locale, problems);
+    }
   } finally {
     await site.close();
   }

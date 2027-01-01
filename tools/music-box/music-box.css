@@ -77,6 +77,21 @@ body {
   outline: 2px solid var(--walnut);
   outline-offset: -4px;
 }
+/* 長押しの拡大の上に出す、音の名前。場所は js が決める */
+.lens-text {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 2px 12px;
+  border-radius: var(--shape-full);
+  background: var(--walnut);
+  color: var(--wood-ink);
+  font-size: var(--type-title-medium);
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+}
 
 .box {
   position: relative;

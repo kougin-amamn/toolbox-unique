@@ -516,6 +516,7 @@
         "紙のカード。タップすると穴が開き、縦に動かすと紙を送ります": "Paper card. Tap to punch a hole; drag up or down to feed the paper",
         "ハンドル。回すと紙が進んで鳴ります": "Crank. Turn it to feed the paper and play",
         "ハンドルを回すと鳴ります": "Turn the crank to play",
+        "紙をタップすると穴が開きます": "Tap the paper to punch a hole",
         "一度画面をタップすると音が出ます": "Tap the screen once to turn the sound on",
         "紙を頭に戻す": "Back to the start",
         "このブラウザでは音を出せません。新しいブラウザで開いてください。": "This browser cannot play sound. Please open it in a newer browser.",
