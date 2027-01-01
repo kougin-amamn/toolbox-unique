@@ -12,17 +12,24 @@
 
   const state = { card: null, position: 0 };
   /* 覚えておく物。cards は自分のカード(見本は入れない)、guide は案内をどこまで見たか(1 回した・2 開けた) */
-  const keep = { cards: [], current: '', volume: 70, guide: 0 };
+  const keep = { cards: [], current: '', volume: 80, guide: 0 };
   let pendingRows = 0, // ハンドルが回したぶん。次の1コマで紙に渡す
     lastFrame = 0,
-    isAsked = false;
+    isAsked = false,
+    isSaveProblem = false; // 今出している知らせが、保存できない事か(保存できたら消す)
   let hasCranked = false,
     hasPunched = false;
 
   /* ---- 音 ---- */
   const TONE_RATE = 44100; // 端末の周波数と違っても、鳴らす時に直される
-  const sound = { context: null, output: null, buffers: [], playing: [], lastTimes: [] };
-  sound.lastTimes = Array(C.TEETH).fill(null);
+  const sound = {
+    context: null,
+    output: null,
+    buffers: [],
+    playing: [],
+    lastTimes: Array(C.TEETH).fill(null), // 歯が最後に鳴った、音の時計の時刻
+    waiting: null, // 音がまだ使えない時に開けた穴の歯。使えるようになったら鳴らす
+  };
 
   /* 触れた時に呼ぶ。音は、画面に触れるまで出せない決まりのため */
   function wakeSound() {
@@ -43,14 +50,19 @@
       body.Q.value = 0.8;
       body.gain.value = 5;
       const limiter = sound.context.createDynamicsCompressor();
+      limiter.threshold.value = -10;
+      limiter.knee.value = 0;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.001;
+      limiter.release.value = 0.15;
       sound.output = sound.context.createGain();
       sound.output.gain.value = gainOf(keep.volume);
       sound.output.connect(body).connect(limiter).connect(sound.context.destination);
-      sound.context.onstatechange = showGuide;
+      sound.context.onstatechange = onSoundChange;
     }
     if (sound.context.state !== 'running') sound.context.resume().catch(() => {});
   }
-  const gainOf = (volume) => (volume / 100) ** 2 * 1.4; // 70 で約 0.7。耳に合わせて、小さい方を細かくする
+  const gainOf = (volume) => (volume / 100) ** 2 * 1.1; // 80 で約 0.7。耳に合わせて、小さい方を細かくする
   const canSound = () => !!sound.context && sound.context.state === 'running';
 
   function bufferOf(tooth) {
@@ -71,10 +83,10 @@
 
   /* 歯を1回弾く。time は音の時計の時刻。弾いてすぐの歯は鳴らない */
   function pluck(tooth, time) {
+    quivers[tooth] = performance.now();
+    if (!canSound()) return; // 時刻も残さない(音の時計がまだ進んでいないため)
     if (!C.canPluck(sound.lastTimes[tooth], time)) return;
     sound.lastTimes[tooth] = time;
-    quivers[tooth] = performance.now();
-    if (!canSound()) return;
     const before = sound.playing[tooth];
     if (before) {
       before.gain.gain.setValueAtTime(1, time);
@@ -88,7 +100,19 @@
     source.start(time);
     sound.playing[tooth] = { source, gain };
   }
-  const soundTime = () => (canSound() ? sound.context.currentTime : performance.now() / 1000);
+  const soundTime = () => (canSound() ? sound.context.currentTime : 0);
+  /* 開けた穴の音。切る音に続けて鳴らす */
+  function ringHole(tooth) {
+    cut();
+    pluck(tooth, soundTime() + 0.06);
+  }
+  function onSoundChange() {
+    showGuide();
+    const waiting = sound.waiting;
+    if (!waiting || !canSound()) return;
+    sound.waiting = null;
+    if (performance.now() - waiting.at < 1000) ringHole(waiting.tooth);
+  }
 
   /* ---- 紙を動かす ---- */
   /* rows 行だけ紙を動かす。isSounding なら、通った穴を seconds 秒の中の通った時刻に鳴らす */
@@ -210,8 +234,8 @@
       hasPunched = true;
       Object.assign(chip, { start: performance.now(), row, tooth });
       ToolKit.vibrate();
-      cut();
-      pluck(tooth, soundTime() + 0.06);
+      if (!canSound()) sound.waiting = { tooth, at: performance.now() };
+      ringHole(tooth);
     }
     log(
       `${row + 1}行目の${NOTES.ja[tooth % 7]}に${isOpened ? '穴を開けました' : 'テープを貼りました'}`,
@@ -279,16 +303,18 @@
   paper.addEventListener('pointermove', (e) => {
     if (e.pointerId !== hand.pointer) return;
     const { x, y } = pointIn(e);
-    if (hand.mode === 'touching' && Math.hypot(x - hand.startX, y - hand.startY) > TAP_SLOP) {
+    /* 動き始めの1回は、ためていた動きが一度に出るので、勢いには数えない */
+    const isStarting =
+      hand.mode === 'touching' && Math.hypot(x - hand.startX, y - hand.startY) > TAP_SLOP;
+    if (isStarting) {
       clearTimeout(hand.timer);
       hand.mode = 'feeding';
-      hand.movedAt = e.timeStamp;
     }
     if (hand.mode === 'feeding') {
       const rows = (y - hand.y) / layout.pitch,
         seconds = Math.max(0.004, (e.timeStamp - hand.movedAt) / 1000);
       movePaper(rows, false);
-      hand.release = clamp(rows / seconds, -60, 60);
+      hand.release = isStarting ? 0 : clamp(rows / seconds, -60, 60);
       hand.movedAt = e.timeStamp;
     }
     if (hand.mode !== 'touching') {
@@ -322,10 +348,10 @@
     $('liveText').textContent = say(text, { 行: cursor.row + 1, 音: noteOf(cursor.tooth) });
   }
   const hasHoleAtCursor = () => C.isHole(state.card.rows[cursor.row][cursor.tooth]);
+  const seenRows = () => Math.max(1, Math.floor(layout.comb / layout.pitch) - 1);
   /* 選んだ行が見えるように、紙を動かす */
   function showCursor() {
-    const seen = Math.max(1, Math.floor(layout.comb / layout.pitch) - 1);
-    const wanted = clamp(state.position, cursor.row + 1 - seen, cursor.row);
+    const wanted = clamp(state.position, cursor.row + 1 - seenRows(), cursor.row);
     hand.speed = 0;
     glideFrom = null;
     movePaper(wanted - state.position, false);
@@ -337,6 +363,10 @@
     const step = STEPS[e.key];
     if (!step && e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
+    /* 久しぶりに選ぶ時は、見えている紙から始める */
+    const top = state.position + seenRows();
+    if (!cursor.isShown && (cursor.row < state.position || cursor.row > top))
+      cursor.row = Math.min(C.ROWS - 1, Math.ceil(state.position));
     if (step) {
       cursor.row = clamp(cursor.row + step[0], 0, C.ROWS - 1);
       cursor.tooth = clamp(cursor.tooth + step[1], 0, C.TEETH - 1);
@@ -366,15 +396,20 @@
     document.addEventListener(type, wakeSound, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (!sound.context) return;
-    if (document.hidden) sound.context.suspend();
+    if (document.hidden) sound.context.suspend().catch(() => {});
     else sound.context.resume().catch(() => {});
   });
 
   /* ---- 画面の文 ---- */
   function showProblem(text) {
     $('problemText').textContent = say(text);
-    $('problemText').hidden = false;
+    $('problem').hidden = false;
   }
+  function hideProblem() {
+    $('problem').hidden = true;
+    isSaveProblem = false;
+  }
+  $('problemClose').addEventListener('click', hideProblem);
   function guideOf() {
     if (hasCranked && !canSound()) return '一度画面をタップすると音が出ます';
     if (!hasCranked) return 'ハンドルを回すと鳴ります';
@@ -713,10 +748,11 @@
       if (!canSave) throw new Error('壊れた保存データを取っておけなかったため、上書きしません');
       keep.guide = hasPunched ? 2 : hasCranked ? 1 : 0;
       localStorage.setItem(STORE, JSON.stringify({ version: 1, ...keep }));
-      $('problemText').hidden = true;
+      if (isSaveProblem) hideProblem();
     } catch (e) {
       log.warn('カードを保存できませんでした', e);
       showProblem('カードを保存できませんでした。このページを閉じると、変えた所が消えます。');
+      isSaveProblem = true;
     }
   }
   function planSave() {
@@ -725,6 +761,21 @@
   }
   ToolKit.addSave(() => {
     if (saveTimer) saveNow();
+  });
+
+  /* 別のタブで保存された時: カードを取り込む。今のカードにまだ保存していない変更があれば、それを優先する */
+  addEventListener('storage', (e) => {
+    const saved = e.key === STORE && e.newValue ? C.parseSave(e.newValue) : null;
+    if (!saved || !state.card) return;
+    const mine = state.card;
+    keep.cards = saved.cards;
+    if (saveTimer && !isSample(mine)) {
+      if (keep.cards.some((card) => card.id === mine.id)) replaceCard(mine);
+      else keep.cards = keep.cards.concat(mine);
+    }
+    const same = samples.concat(keep.cards).find((card) => card.id === mine.id);
+    if (!same) state.position = 0;
+    useCard(same || samples[0]);
   });
 
   const isSample = (card) => samples.some((sample) => sample.id === card.id);
@@ -797,7 +848,8 @@
   });
 
   /* ---- 始める ---- */
-  new ResizeObserver(measure).observe($('stage'));
+  const observer = new ResizeObserver(measure);
+  for (const el of [paper, $('wood')]) observer.observe(el);
   document.addEventListener('i18n-ready', () => {
     if (state.card) showCards();
     showGuide();

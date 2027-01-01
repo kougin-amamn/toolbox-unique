@@ -69,6 +69,10 @@
         ></canvas>
         <p class="lens-text" id="lensText" hidden></p>
         <p class="live-text" id="liveText" aria-live="polite"></p>
+        <div class="problem" id="problem" role="alert" hidden>
+          <p id="problemText"></p>
+          <button id="problemClose" type="button" aria-label="知らせを閉じる">×</button>
+        </div>
       </div>
       <div class="box">
         <canvas id="wood" aria-hidden="true"></canvas>
@@ -118,7 +122,6 @@
           <p class="guide" id="guideText" role="status"></p>
           <button class="pill" id="rewindBtn" type="button" hidden>紙を頭に戻す</button>
         </div>
-        <p class="problem" id="problemText" role="alert" hidden></p>
       </div>
     </main>
 
@@ -141,7 +144,7 @@
         </div>
         <div class="setting">
           <h3 class="setting-title"><label for="volumeRange">音量</label></h3>
-          <input id="volumeRange" type="range" min="0" max="100" step="5" value="70" />
+          <input id="volumeRange" type="range" min="0" max="100" step="5" value="80" />
         </div>
         <details class="help">
           <summary>仕組み</summary>

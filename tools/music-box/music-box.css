@@ -185,15 +185,39 @@ body {
   font-weight: 500;
   white-space: nowrap;
 }
+/* 知らせは紙の上に重ねて出し、紙とハンドルの場所を変えない。上の端は、つまみと歯車の札を避ける */
 .problem {
-  position: relative;
-  margin: 0;
-  padding: 8px 14px;
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 32px);
+  right: 14px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 16px;
   border-radius: var(--shape-medium);
-  background: var(--wood-ink);
-  color: #7a1f14;
+  background: #7a1f14;
+  color: #fff4ea;
   font-size: var(--type-body-medium);
   line-height: 1.5;
+}
+.problem[hidden] {
+  display: none;
+}
+.problem p {
+  flex: 1;
+  margin: 8px 0;
+}
+#problemClose {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: var(--type-title-large);
+  cursor: pointer;
 }
 
 .setting {
