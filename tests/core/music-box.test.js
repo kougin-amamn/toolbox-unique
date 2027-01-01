@@ -64,3 +64,12 @@ for (let tooth = 0; tooth < C.TEETH; tooth++) {
   );
   a.deepEqual(C.toneOf(tooth, 48000), tone, `T-06 ${tooth}: いつも同じ音`);
 }
+
+/* T-05 見本 */
+const samples = require('../../tools/music-box/music-box-cards.json');
+a.equal(samples[0].id, 'twinkle', 'T-05 見本の id');
+for (const sample of samples) {
+  a.ok(C.parseCard(sample), `T-05 ${sample.name}: 形が正しい`);
+  const holes = sample.rows.join('').split('').filter(C.isHole).length;
+  a.ok(holes >= 42, `T-05 ${sample.name}: 穴の数(${holes})`);
+}

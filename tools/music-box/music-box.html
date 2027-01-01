@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>オルゴール | アナログをデジタルに</title>
+    <meta
+      name="description"
+      content="紙のカードに穴を開け、ハンドルを指で回して鳴らす手回しオルゴールです。回す速さがそのまま曲の速さになり、止めれば止まり、逆に回せば逆に鳴ります。音は録音ではなく、金属の歯の響きをその場で計算しています。"
+    />
+    <meta property="og:title" content="オルゴール | アナログをデジタルに" />
+    <meta
+      property="og:description"
+      content="紙のカードに穴を開け、ハンドルを指で回して鳴らす手回しオルゴールです。回す速さがそのまま曲の速さになり、止めれば止まり、逆に回せば逆に鳴ります。音は録音ではなく、金属の歯の響きをその場で計算しています。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:image" content="../../og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./app-icon-music-box.svg" />
+    <link rel="stylesheet" href="../../common/site.css" />
+    <link rel="stylesheet" href="../../common/tool.css" />
+    <link rel="stylesheet" href="./music-box.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "オルゴール",
+        "alternateName": ["Music Box"],
+        "description": "紙のカードに穴を開け、ハンドルを指で回して鳴らす手回しオルゴールです。回す速さがそのまま曲の速さになり、止めれば止まり、逆に回せば逆に鳴ります。音は録音ではなく、金属の歯の響きをその場で計算しています。",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any (Webブラウザ)",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "JPY"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-bar">
+      <img src="./app-icon-music-box.svg" alt="" />
+      <h1 style="margin: 0; font: inherit; flex: 1">オルゴール</h1>
+    </header>
+    <main class="content" id="stage">
+      <div class="paper-area">
+        <canvas
+          id="paper"
+          data-no-ripple
+          tabindex="0"
+          role="application"
+          aria-label="紙のカード。タップすると穴が開き、縦に動かすと紙を送ります"
+        ></canvas>
+      </div>
+      <div class="box">
+        <canvas id="wood" aria-hidden="true"></canvas>
+        <div
+          id="crank"
+          data-no-ripple
+          tabindex="0"
+          role="slider"
+          aria-label="ハンドル。回すと紙が進んで鳴ります"
+          aria-valuemin="0"
+          aria-valuemax="128"
+          aria-valuenow="0"
+        >
+          <svg viewBox="-100 -100 200 200" aria-hidden="true">
+            <defs>
+              <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#f0d596" />
+                <stop offset="0.5" stop-color="#c39a4d" />
+                <stop offset="1" stop-color="#8a6527" />
+              </linearGradient>
+              <radialGradient id="knob" cx="0.38" cy="0.32" r="0.75">
+                <stop offset="0" stop-color="#a06a3c" />
+                <stop offset="0.6" stop-color="#5e3818" />
+                <stop offset="1" stop-color="#34200f" />
+              </radialGradient>
+            </defs>
+            <circle class="crank-track" r="66" />
+            <circle class="crank-plate" r="25" fill="url(#brass)" />
+            <g class="crank-arm">
+              <path
+                class="crank-shade"
+                d="M-7 -4 A10 10 0 0 1 -7 -14 L66 -9 A9 9 0 0 1 66 9 L-7 14 A10 10 0 0 1 -7 -4 Z"
+                transform="translate(3 6)"
+              />
+              <path
+                d="M0 -13 L66 -8 A8 8 0 0 1 66 8 L0 13 A13 13 0 0 1 0 -13 Z"
+                fill="url(#brass)"
+              />
+              <circle r="7" fill="#8a6527" />
+              <path d="M-4.5 0H4.5" stroke="#f0d596" stroke-width="2" />
+              <circle class="crank-shade" cx="68" cy="5" r="21" />
+              <circle cx="66" r="20" fill="url(#knob)" />
+            </g>
+          </svg>
+        </div>
+        <div class="note">
+          <p class="guide" id="guideText" role="status"></p>
+          <button class="pill" id="rewindBtn" type="button" hidden>紙を頭に戻す</button>
+        </div>
+        <p class="problem" id="problemText" role="alert" hidden></p>
+      </div>
+    </main>
+
+    <script src="../../common/log.js"></script>
+    <script src="../../common/env.js"></script>
+    <script src="../../common/site.js"></script>
+    <script src="../../common/tool-kit.js"></script>
+    <script>
+      (window.ToolKit && window.ToolKit.media) ||
+        document.body.insertAdjacentHTML(
+          'afterbegin',
+          '<p style="margin:16px;padding:12px 14px;border-radius:12px;background:#fdecec;color:#c93a3a;font:14px/1.6 sans-serif">共通ファイル(common/)を読み込めませんでした。https で配信したページ(または http://127.0.0.1 のローカルサーバー)で開いてください。</p>',
+        );
+    </script>
+    <script src="./music-box-core.js"></script>
+    <script src="./music-box.js"></script>
+  </body>
+</html>

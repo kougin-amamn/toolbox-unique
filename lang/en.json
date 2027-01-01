@@ -508,6 +508,19 @@
         "傾きのデータが届きません。「ひっくり返す」を使ってください。": "No tilt data is arriving. Please use \"Turn over\".",
         "時間は目安です。端末が重いと計算が遅れ、長くかかります。ほかの画面に切り替えている間は止まります。机に置いて平らにした時は、直前の向きのまま落ち続けます。": "The time is approximate. On a slow device the calculation falls behind and takes longer. It pauses while you are on another screen. If you lay the device flat on a desk, the sand keeps falling in the last direction."
       }
+    },
+    "music-box": {
+      "title": "Music Box",
+      "desc": "Analog, made digital. Punch holes in paper to write a tune, then turn the crank to play it",
+      "text": {
+        "紙のカード。タップすると穴が開き、縦に動かすと紙を送ります": "Paper card. Tap to punch a hole; drag up or down to feed the paper",
+        "ハンドル。回すと紙が進んで鳴ります": "Crank. Turn it to feed the paper and play",
+        "ハンドルを回すと鳴ります": "Turn the crank to play",
+        "一度画面をタップすると音が出ます": "Tap the screen once to turn the sound on",
+        "紙を頭に戻す": "Back to the start",
+        "このブラウザでは音を出せません。新しいブラウザで開いてください。": "This browser cannot play sound. Please open it in a newer browser.",
+        "オルゴールを用意できませんでした。ページを読み込み直してください。": "The music box could not be prepared. Please reload the page."
+      }
     }
   },
   "launchers": {

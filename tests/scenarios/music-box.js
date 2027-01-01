@@ -1,0 +1,122 @@
+/* オルゴールの通し試験(docs/design/music-box.md の T-07・T-08)。音は、鳴らし始めた回数を数えて確かめる。
+   使い方: node tests/scenarios/music-box.js */
+const { launch, report, splitErrors } = require('../lib/harness');
+const C = require('../../tools/music-box/music-box-core.js');
+const sample = require('../../tools/music-box/music-box-cards.json')[0];
+
+const PAGE = 'tools/music-box/music-box.html';
+
+/* 歯の音(1秒より長い音)を鳴らし始めた回数を window.plucks に数える */
+const countPlucks = () => {
+  window.plucks = 0;
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    if (this.buffer && this.buffer.duration > 1) window.plucks++;
+    return start.apply(this, args);
+  };
+};
+
+/* 1ページぶんの操作をまとめた物 */
+function handsOf(page) {
+  const centerOf = async (selector) => {
+    const box = await page.locator(selector).boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2, width: box.width };
+  };
+  const hands = {
+    position: async () => Number(await page.getAttribute('#paper', 'data-position')),
+    plucks: () => page.evaluate(() => window.plucks),
+    card: () => page.getAttribute('#paper', 'data-card'),
+    /* ハンドルのまわりの点(度。0 が右、90 が下) */
+    crankPoint: async (degrees) => {
+      const c = await centerOf('#crank');
+      const angle = (degrees * Math.PI) / 180;
+      return [c.x + Math.cos(angle) * c.width * 0.33, c.y + Math.sin(angle) * c.width * 0.33];
+    },
+    holdCrank: async (degrees) => {
+      await page.mouse.move(...(await hands.crankPoint(degrees)));
+      await page.mouse.down();
+    },
+    swing: async (from, to) => {
+      const steps = Math.max(2, Math.round(Math.abs(to - from) / 15));
+      for (let i = 1; i <= steps; i++) {
+        await page.mouse.move(...(await hands.crankPoint(from + ((to - from) * i) / steps)));
+        await page.waitForTimeout(40);
+      }
+      await page.waitForTimeout(60);
+    },
+    /* ハンドルを度数だけ回して離す。正が右回り */
+    turn: async (degrees) => {
+      await hands.holdCrank(0);
+      await hands.swing(0, degrees);
+      await page.mouse.up();
+    },
+    /* 音を使えるようにする(ハンドルを押して離すだけ。紙は動かない) */
+    wake: async () => {
+      await hands.turn(0);
+      await page.waitForTimeout(300);
+    },
+  };
+  return hands;
+}
+const near = (value, wanted) => Math.abs(value - wanted) <= 0.11;
+const holesIn = (rows) => rows.join('').split('').filter(C.isHole).length;
+
+async function checkCranking(site, locale, problems) {
+  const { page, logs, context } = await site.open(PAGE, { locale, wait: 100, init: countPlucks });
+  const hands = handsOf(page);
+  const expect = (isGood, what) => isGood || problems.push(`${locale}: ${what}`);
+  await page.waitForSelector('#paper[data-card]');
+
+  expect((await hands.card()) === 'twinkle', 'R-09 初めに見本が入っていない');
+  const shown = await page.evaluate(() =>
+    [...document.querySelectorAll('main [id]')]
+      .filter((el) => el.checkVisibility() && !el.closest('[aria-hidden]'))
+      .map((el) => el.id)
+      .join(' '),
+  );
+  expect(shown === 'paper crank guideText', `T-07 初めの画面にある物(${shown})`);
+
+  await hands.wake();
+  await hands.turn(360);
+  expect(near(await hands.position(), 8), `R-03 1回転で8行進まない(${await hands.position()})`);
+  const first = holesIn(sample.rows.slice(0, 8));
+  expect((await hands.plucks()) === first, `R-03 鳴った数(${await hands.plucks()} / ${first})`);
+
+  await hands.turn(-360);
+  expect(near(await hands.position(), 0), 'R-04 逆に回しても戻らない');
+  expect((await hands.plucks()) === first * 2, `R-04 逆で鳴った数(${await hands.plucks()})`);
+  await hands.turn(-180);
+  expect((await hands.position()) === 0, 'R-04 紙の端より前へ戻った');
+
+  /* 回している途中で指が取り消された時 */
+  await hands.holdCrank(0);
+  await hands.swing(0, 90);
+  const before = await hands.position();
+  await page.evaluate(() =>
+    document
+      .getElementById('crank')
+      .dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, bubbles: true })),
+  );
+  await hands.swing(90, 200);
+  expect((await hands.position()) === before, 'R-03 取り消した後も動く');
+  await page.mouse.up();
+  await hands.holdCrank(270);
+  await hands.swing(270, 315);
+  await page.mouse.up();
+  expect(near(await hands.position(), before + 1), 'R-03 触れ直した時に飛ぶ');
+
+  const errors = splitErrors(logs).real;
+  if (errors.length) problems.push(`${locale}: エラー ${errors.join(' / ')}`);
+  await context.close();
+}
+
+(async () => {
+  const site = await launch();
+  const problems = [];
+  try {
+    for (const locale of ['ja-JP', 'en-US']) await checkCranking(site, locale, problems);
+  } finally {
+    await site.close();
+  }
+  process.exitCode = report('music-box', problems) ? 0 : 1;
+})();
