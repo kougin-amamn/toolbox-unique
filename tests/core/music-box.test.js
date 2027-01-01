@@ -73,3 +73,19 @@ for (const sample of samples) {
   const holes = sample.rows.join('').split('').filter(C.isHole).length;
   a.ok(holes >= 42, `T-05 ${sample.name}: 穴の数(${holes})`);
 }
+
+/* T-05 保存した文を読む */
+const saved = { version: 1, cards: [tune], current: 'a', volume: 60, guide: 2 };
+a.deepEqual(
+  C.parseSave(JSON.stringify(saved)),
+  { cards: [tune], current: 'a', volume: 60, guide: 2 },
+  'T-05 正しい保存',
+);
+for (const [what, text] of [
+  ['途中で切れた文', '{'],
+  ['null', 'null'],
+  ['新しい版', JSON.stringify({ ...saved, version: 2 })],
+  ['壊れた1枚', JSON.stringify({ ...saved, cards: [tune, { id: 'b' }] })],
+  ['音量が数でない', JSON.stringify({ ...saved, volume: 'x' })],
+])
+  a.equal(C.parseSave(text), null, `T-05 ${what}`);

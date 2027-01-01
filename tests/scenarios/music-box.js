@@ -223,6 +223,107 @@ async function checkPunching(site, locale, problems) {
   await context.close();
 }
 
+async function checkKeeping(site, locale, problems) {
+  const { page, logs, context } = await site.open(PAGE, { locale, wait: 100, init: countPlucks });
+  const hands = handsOf(page);
+  const expect = (isGood, what) => isGood || problems.push(`${locale}: ${what}`);
+  const savedOf = () => page.evaluate(() => JSON.parse(localStorage.getItem('music-box')));
+  const ready = () => page.waitForSelector('#paper[data-card]');
+  await ready();
+  await hands.wake();
+
+  /* 見本に穴を開けると、写しが自分のカードになる */
+  await hands.tap(5, 1);
+  await hands.tap(6, 1);
+  await hands.tap(6, 1);
+  const own = await hands.card();
+  expect(own !== 'twinkle', 'R-08 見本がそのまま書き換わる');
+  await page.click('#setBtn');
+  await page.locator('#volumeRange').fill('40');
+  await page.selectOption('#cardSelect', 'twinkle');
+  await page.click('#settingsClose');
+  const count = await hands.plucksIn(() => hands.turn(360));
+  expect(count === holesIn(sample.rows.slice(0, 8)), `R-08 見本の穴が変わった(${count})`);
+  await page.click('#setBtn');
+  await page.selectOption('#cardSelect', own);
+  await page.click('#settingsClose');
+
+  /* 画面の向きを変えても、位置とカードは同じ */
+  await hands.turn(360);
+  const held = await hands.position();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForTimeout(300);
+  expect((await hands.position()) === held, 'R-08 向きを変えると位置が変わる');
+  expect((await hands.card()) === own, 'R-08 向きを変えるとカードが変わる');
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  /* 開き直すと、穴・テープ・カード・音量が残っている */
+  await page.reload();
+  await ready();
+  expect((await hands.card()) === own, 'R-08 選んだカードが残らない');
+  const kept = await savedOf();
+  expect(kept.cards[0].rows[5][1] === '1', 'R-08 穴が残らない');
+  expect(kept.cards[0].rows[6][1] === '2', 'R-08 テープが残らない');
+  expect((await page.inputValue('#volumeRange')) === '40', 'R-08 音量が残らない');
+
+  /* 捨てる: やめれば残り、確かめれば消える */
+  await page.click('#setBtn');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.click('#deleteCardBtn');
+  expect((await hands.card()) === own, 'R-08 やめたのに捨てられた');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.click('#deleteCardBtn');
+  expect((await hands.card()) === 'twinkle', 'R-08 捨てた後に見本へ戻らない');
+  expect(await page.isDisabled('#deleteCardBtn'), 'R-08 見本を捨てられる');
+
+  /* 10枚まで。いっぱいの時に見本へ穴を開けても、見本は変わらず知らせが出る */
+  for (let i = 0; i < 10; i++) await page.click('#newCardBtn');
+  expect(await page.isDisabled('#newCardBtn'), 'R-08 11枚目を作れる');
+  const names = (await savedOf()).cards.map((card) => card.name);
+  expect(new Set(names).size === 10, `R-08 カードの名前が重なる(${names})`);
+  await page.selectOption('#cardSelect', 'twinkle');
+  await page.click('#settingsClose');
+  await hands.tap(5, 1);
+  expect((await hands.card()) === 'twinkle', 'R-08 いっぱいの時に写しができる');
+  expect(await page.isVisible('#problemText'), 'R-11 いっぱいの知らせが無い');
+
+  const errors = splitErrors(logs).real;
+  if (errors.length) problems.push(`${locale}: エラー ${errors.join(' / ')}`);
+
+  /* 壊れた保存データ: 元の文を取っておき、見本で始まって回せる */
+  await page.evaluate(() => {
+    window.addEventListener('pagehide', () => localStorage.setItem('music-box', '{"cards":'));
+  });
+  await page.reload();
+  await ready();
+  expect((await hands.card()) === 'twinkle', 'R-11 壊れた時に見本で始まらない');
+  expect(await page.isVisible('#problemText'), 'R-11 壊れた知らせが無い');
+  const broken = await page.evaluate(() => localStorage.getItem('music-box-broken'));
+  expect(broken === '{"cards":', `R-11 元の文が残らない(${broken})`);
+  await hands.turn(180);
+  expect(near(await hands.position(), 4), 'R-11 壊れた時に回せない');
+  await context.close();
+
+  /* 保存できない時 */
+  const full = await site.open(PAGE, {
+    locale,
+    wait: 100,
+    init: () => {
+      Storage.prototype.setItem = function () {
+        throw new DOMException('full', 'QuotaExceededError');
+      };
+    },
+  });
+  await full.page.waitForSelector('#paper[data-card]');
+  const fullHands = handsOf(full.page);
+  await fullHands.tap(5, 1);
+  await full.page.waitForTimeout(500);
+  expect(await full.page.isVisible('#problemText'), 'R-11 保存できない知らせが無い');
+  await fullHands.turn(180);
+  expect(near(await fullHands.position(), 4), 'R-11 保存できない時に回せない');
+  await full.context.close();
+}
+
 (async () => {
   const site = await launch();
   const problems = [];
@@ -230,6 +331,7 @@ async function checkPunching(site, locale, problems) {
     for (const locale of ['ja-JP', 'en-US']) {
       await checkCranking(site, locale, problems);
       await checkPunching(site, locale, problems);
+      await checkKeeping(site, locale, problems);
     }
   } finally {
     await site.close();

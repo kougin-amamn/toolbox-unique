@@ -60,6 +60,26 @@
     return isCard ? { id: value.id, name: value.name, rows: value.rows } : null;
   }
 
+  /* localStorage の文を読む。JSON でない・版が違う・カードが1枚でも壊れている時は null */
+  function parseSave(text) {
+    let value;
+    try {
+      value = JSON.parse(text);
+    } catch (e) {
+      return null;
+    }
+    if (!value || value.version !== 1 || !Array.isArray(value.cards)) return null;
+    const cards = value.cards.map(parseCard);
+    const { current, volume, guide } = value;
+    const isGood =
+      cards.every(Boolean) &&
+      typeof current === 'string' &&
+      volume >= 0 &&
+      volume <= 100 &&
+      Number.isInteger(guide);
+    return isGood ? { cards, current, volume: Number(volume), guide } : null;
+  }
+
   /* 歯の高さ(Hz)。C5 から2オクターブの幹音。手作りの歯らしく、歯ごとに最大 2.5 セントずらす(いつも同じずれ) */
   const SCALE = [0, 2, 4, 5, 7, 9, 11];
   function frequencyOf(tooth) {
@@ -102,6 +122,7 @@
     canPluck,
     turnOf,
     parseCard,
+    parseSave,
     frequencyOf,
     toneOf,
   };

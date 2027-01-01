@@ -186,6 +186,80 @@ body {
   line-height: 1.5;
 }
 
+.setting {
+  padding: 8px 0 16px;
+}
+.setting-title {
+  margin: 0 0 8px;
+  font-size: var(--type-title-small);
+  font-weight: 500;
+}
+.setting-note {
+  margin: 8px 0;
+  color: var(--on-surface-variant);
+  font-size: var(--type-body-small);
+  line-height: 1.5;
+}
+.setting select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--shape-medium);
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font-size: var(--type-body-large);
+}
+.chips {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  border: none;
+  cursor: pointer;
+  padding: 8px 14px;
+  border-radius: var(--shape-full);
+  white-space: nowrap;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: var(--type-label-large);
+  font-weight: 500;
+}
+.chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.chip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+#volumeRange {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.help {
+  width: 100%;
+  color: var(--on-surface-variant);
+  font-size: var(--type-body-medium);
+  line-height: 1.6;
+}
+.help summary {
+  width: fit-content;
+  padding: 10px 12px;
+  color: var(--on-surface);
+  font-size: var(--type-title-small);
+  font-weight: 500;
+  cursor: pointer;
+}
+.help p {
+  margin: 8px 0;
+}
+
 /* 高さの無い横向き: 紙を左、箱を右に置く */
 @media (orientation: landscape) and (max-height: 560px) {
   #stage {

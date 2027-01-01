@@ -42,6 +42,21 @@
     <header class="site-bar">
       <img src="./app-icon-music-box.svg" alt="" />
       <h1 style="margin: 0; font: inherit; flex: 1">オルゴール</h1>
+      <button class="dbg-btn" id="setBtn" aria-label="設定" title="設定">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="3" />
+          <path
+            d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+          />
+        </svg>
+      </button>
     </header>
     <main class="content" id="stage">
       <div class="paper-area">
@@ -106,6 +121,45 @@
       </div>
     </main>
 
+    <div class="sheet" id="settings" hidden>
+      <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="sheet-head">
+          <span id="settingsTitle">設定</span
+          ><button class="sheet-close" id="settingsClose" aria-label="設定を閉じる">×</button>
+        </div>
+        <div class="setting">
+          <h3 class="setting-title"><label for="cardSelect">カード</label></h3>
+          <select id="cardSelect"></select>
+          <div class="chips">
+            <button class="chip" id="newCardBtn" type="button">新しいカード</button>
+            <button class="chip" id="deleteCardBtn" type="button">このカードを捨てる</button>
+          </div>
+          <p class="setting-note">
+            自分のカードは10枚まで、この端末のブラウザに残ります。見本に手を加えると、写しが自分のカードになります。
+          </p>
+        </div>
+        <div class="setting">
+          <h3 class="setting-title"><label for="volumeRange">音量</label></h3>
+          <input id="volumeRange" type="range" min="0" max="100" step="5" value="70" />
+        </div>
+        <details class="help">
+          <summary>仕組み</summary>
+          <p>
+            紙の穴が櫛歯に来ると、その歯が弾かれて鳴ります。ハンドルは1回転で8行進み、回す速さがそのまま曲の速さになります。
+          </p>
+          <p>
+            音は録音ではなく、片側を留めた金属の棒の震え方をその場で計算しています。歯ごとに、高さがほんの少しずつずれています。
+          </p>
+          <p>
+            音はドからドまでの15音で、半音はありません。弾いたばかりの歯はまだ震えているので、同じ音は速く続けて鳴りません。
+          </p>
+          <p>
+            長押しすると、開ける所を拡大して選べます。間違えた穴は、もう一度タップするとテープでふさがります。
+          </p>
+          <p>iPhone では、消音モードの時に音が出ないことがあります。</p>
+        </details>
+      </div>
+    </div>
     <script src="../../common/log.js"></script>
     <script src="../../common/env.js"></script>
     <script src="../../common/site.js"></script>

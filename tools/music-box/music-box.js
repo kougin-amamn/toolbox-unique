@@ -11,6 +11,8 @@
   const isCalm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const state = { card: null, position: 0 };
+  /* 覚えておく物。cards は自分のカード(見本は入れない)、guide は案内をどこまで見たか(1 回した・2 開けた) */
+  const keep = { cards: [], current: '', volume: 70, guide: 0 };
   let pendingRows = 0, // ハンドルが回したぶん。次の1コマで紙に渡す
     lastFrame = 0,
     isAsked = false;
@@ -42,12 +44,13 @@
       body.gain.value = 5;
       const limiter = sound.context.createDynamicsCompressor();
       sound.output = sound.context.createGain();
-      sound.output.gain.value = 0.7;
+      sound.output.gain.value = gainOf(keep.volume);
       sound.output.connect(body).connect(limiter).connect(sound.context.destination);
       sound.context.onstatechange = showGuide;
     }
     if (sound.context.state !== 'running') sound.context.resume().catch(() => {});
   }
+  const gainOf = (volume) => (volume / 100) ** 2 * 1.4; // 70 で約 0.7。耳に合わせて、小さい方を細かくする
   const canSound = () => !!sound.context && sound.context.state === 'running';
 
   function bufferOf(tooth) {
@@ -148,9 +151,10 @@
     return Math.hypot(x, y) < box.width * 0.09 ? null : (Math.atan2(y, x) * 180) / Math.PI;
   }
   function turnCrank(degrees) {
-    if (!degrees) return;
+    if (!degrees || !state.card) return;
     if (!hasCranked) {
       hasCranked = true;
+      planSave();
       log('ハンドルを回し始めました');
     }
     grip.turned = (grip.turned + degrees) % 360;
@@ -198,7 +202,9 @@
 
   /* ます目を次の状態にする。穴が開いたら、切る音の後にその音を鳴らす */
   function punch(row, tooth) {
-    state.card = C.toggleCell(state.card, row, tooth);
+    if (!ownCard()) return;
+    replaceCard(C.toggleCell(state.card, row, tooth));
+    planSave();
     const isOpened = C.isHole(state.card.rows[row][tooth]);
     if (isOpened) {
       hasPunched = true;
@@ -616,14 +622,129 @@
     }
   }
 
-  /* ---- 始める ---- */
+  /* ---- カードと保存 ---- */
+  const STORE = 'music-box',
+    BROKEN_STORE = 'music-box-broken';
+  const MAX_CARDS = 10;
+  let samples = [],
+    saveTimer = 0,
+    canSave = true; // 壊れた保存データを取っておけなかった時は、上書きしない
+
+  function loadSave() {
+    try {
+      const text = localStorage.getItem(STORE);
+      if (text === null) return;
+      const saved = C.parseSave(text);
+      if (saved) {
+        Object.assign(keep, saved);
+        hasCranked = keep.guide >= 1;
+        hasPunched = keep.guide >= 2;
+        return;
+      }
+      canSave = false;
+      localStorage.setItem(BROKEN_STORE, text);
+      canSave = true;
+      log.warn('保存したカードを読めませんでした。元のデータは ' + BROKEN_STORE + ' に残しました');
+      showProblem('保存したカードを読めませんでした。元のデータは残し、見本で始めます。');
+    } catch (e) {
+      log.warn('保存したカードを読めませんでした', e);
+      showProblem('保存したカードを読めませんでした。見本で始めます。');
+    }
+  }
+  function saveNow() {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    try {
+      if (!canSave) throw new Error('壊れた保存データを取っておけなかったため、上書きしません');
+      keep.guide = hasPunched ? 2 : hasCranked ? 1 : 0;
+      localStorage.setItem(STORE, JSON.stringify({ version: 1, ...keep }));
+      $('problemText').hidden = true;
+    } catch (e) {
+      log.warn('カードを保存できませんでした', e);
+      showProblem('カードを保存できませんでした。このページを閉じると、変えた所が消えます。');
+    }
+  }
+  function planSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 300);
+  }
+  ToolKit.addSave(() => {
+    if (saveTimer) saveNow();
+  });
+
+  const isSample = (card) => samples.some((sample) => sample.id === card.id);
+  /* 変えたカードを、自分のカードの並びの同じ場所に入れる */
+  function replaceCard(card) {
+    state.card = card;
+    keep.cards = keep.cards.map((own) => (own.id === card.id ? card : own));
+  }
+  function addCard(rows) {
+    let number = 1;
+    while (keep.cards.some((card) => card.id === 'card-' + number)) number++;
+    const card = C.createCard('card-' + number, 'カード ' + number);
+    if (rows) card.rows = rows;
+    keep.cards = keep.cards.concat(card);
+    return card;
+  }
+  /* 穴を開ける前に呼ぶ。見本なら写しを作る。作れない時は false */
+  function ownCard() {
+    if (!isSample(state.card)) return true;
+    if (keep.cards.length >= MAX_CARDS) {
+      showProblem('自分のカードは10枚までです。設定で、どれかを捨ててください。');
+      return false;
+    }
+    useCard(addCard(state.card.rows));
+    log('見本の写しを自分のカードにしました');
+    return true;
+  }
   function useCard(card) {
     state.card = card;
+    keep.current = card.id;
     paper.dataset.card = card.id;
+    showCards();
     requestDraw();
   }
+  /* 別のカードに替える。紙は頭から */
+  function changeCard(card) {
+    dropHand();
+    glideFrom = null;
+    state.position = pendingRows = 0;
+    useCard(card);
+    saveNow();
+    log('カードを替えました: ' + card.name);
+  }
+
+  function showCards() {
+    const select = $('cardSelect');
+    select.replaceChildren(
+      ...samples.concat(keep.cards).map((card) => {
+        const number = /^カード (\d+)$/.exec(card.name);
+        const name = number ? say('カード {番号}', { 番号: number[1] }) : say(card.name);
+        return new Option(name, card.id, false, card.id === state.card.id);
+      }),
+    );
+    $('newCardBtn').disabled = keep.cards.length >= MAX_CARDS;
+    $('deleteCardBtn').disabled = isSample(state.card);
+  }
+  $('cardSelect').addEventListener('change', (e) =>
+    changeCard(samples.concat(keep.cards).find((card) => card.id === e.target.value)),
+  );
+  $('newCardBtn').addEventListener('click', () => changeCard(addCard()));
+  $('deleteCardBtn').addEventListener('click', () => {
+    if (!confirm(say('このカードを捨てますか? 元には戻せません。'))) return;
+    keep.cards = keep.cards.filter((card) => card.id !== state.card.id);
+    changeCard(samples[0]);
+  });
+  $('volumeRange').addEventListener('input', (e) => {
+    keep.volume = Number(e.target.value);
+    if (sound.output) sound.output.gain.value = gainOf(keep.volume);
+    planSave();
+  });
+
+  /* ---- 始める ---- */
   new ResizeObserver(measure).observe($('stage'));
   document.addEventListener('i18n-ready', () => {
+    if (state.card) showCards();
     showGuide();
     requestDraw();
   });
@@ -634,8 +755,11 @@
       return response.json();
     })
     .then((cards) => {
-      useCard(C.parseCard(cards[0]));
-      log.started('カード「' + cards[0].name + '」');
+      samples = cards.map(C.parseCard);
+      loadSave();
+      $('volumeRange').value = keep.volume;
+      useCard(samples.concat(keep.cards).find((card) => card.id === keep.current) || samples[0]);
+      log.started('カード「' + state.card.name + '」');
     })
     .catch((e) => {
       log.error('見本のカードを読めませんでした', e);
