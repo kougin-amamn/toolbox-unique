@@ -74,7 +74,7 @@ function splitErrors(logs) {
 /* launch() → { open(urlPath, opts), close() }
    opts.stubs: { 'URL の一部': 'stubs のファイル名' }(一致した読み込みを差し替える。ほかの CDN は止める)
    opts.hour: 時刻を固定する時(テーマの確認)  opts.insecure: https でないことにする
-   opts.width: 画面の幅(初期 390)。opts.locale: 端末の言語(初期 ja-JP。サイトの主な利用者に合わせる)。launch(args) の args は Chromium の起動オプション */
+   opts.init: ページの中で先に動かす関数。opts.width: 画面の幅(初期 390)。opts.locale: 端末の言語(初期 ja-JP。サイトの主な利用者に合わせる)。launch(args) の args は Chromium の起動オプション */
 async function launch(args) {
   const server = await serve();
   const browser = await playwright.chromium.launch({ args: args || [] });
@@ -105,6 +105,7 @@ async function launch(args) {
       await context.addInitScript(() =>
         Object.defineProperty(window, 'isSecureContext', { get: () => false }),
       );
+    if (opts.init) await context.addInitScript(opts.init);
     const page = await context.newPage();
     const logs = collect(page);
     if (opts.hour != null) await page.clock.setFixedTime(new Date(2026, 0, 1, opts.hour, 0));

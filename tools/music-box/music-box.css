@@ -1,0 +1,306 @@
+/* オルゴールの画面 */
+/* このツールの見た目(サイト共通の配色を、ツールに合わせて置き換える): 砂時計と並ぶ、ウォールナットの箱と真ちゅう、生成りの厚紙 */
+:root {
+  --primary: #6b431f;
+  --on-primary: #ffffff;
+  --primary-container: #f0dabb;
+  --on-primary-container: #3d240c;
+  --secondary-container: #eadfce;
+  --on-secondary-container: #403428;
+  --tertiary: #7a5a12;
+  --on-tertiary: #ffffff;
+  --surface: #f8f4ed;
+  --on-surface: #221b15;
+  --on-surface-variant: #5a4d42;
+  --surface-container-low: #f3ede3;
+  --surface-container: #ece4d8;
+  --surface-container-high: #e4dbcd;
+  --outline: #7f7165;
+  --outline-variant: #d3c6b7;
+}
+:root[data-theme='dark'] {
+  --primary: #e5c28a;
+  --on-primary: #40290a;
+  --primary-container: #58401d;
+  --on-primary-container: #ffe3b8;
+  --secondary-container: #3b3128;
+  --on-secondary-container: #f0dfcd;
+  --tertiary: #e9c877;
+  --on-tertiary: #3d2e00;
+  --surface: #17120e;
+  --on-surface: #f0e7dc;
+  --on-surface-variant: #c5b6a6;
+  --surface-container-low: #1f1914;
+  --surface-container: #272019;
+  --surface-container-high: #322920;
+  --outline: #978777;
+  --outline-variant: #4a3e33;
+}
+/* 台と箱の色。オルゴールそのものの色なので、テーマに合わせない */
+:root {
+  --stand: #ccc4b5;
+  --wood-ink: #f6e9d3;
+  --walnut: #4f3018;
+}
+html,
+body {
+  background: var(--stand);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+#stage {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: min(100vw, 620px);
+  justify-content: center;
+  align-items: stretch;
+  padding: 0;
+}
+.paper-area {
+  position: relative;
+  min-height: 0;
+}
+#paper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#paper:focus-visible {
+  outline: 2px solid var(--walnut);
+  outline-offset: -4px;
+}
+/* 長押しの拡大の上に出す、音の名前。場所は js が決める */
+.lens-text {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 2px 12px;
+  border-radius: var(--shape-full);
+  background: var(--walnut);
+  color: var(--wood-ink);
+  font-size: var(--type-title-medium);
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* 読み上げだけに使う文。見た目には出さない */
+.live-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px 16px calc(env(safe-area-inset-bottom, 0px) + 14px);
+  background: var(--walnut);
+  color: var(--wood-ink);
+  overflow: hidden;
+}
+#wood {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#crank {
+  position: relative;
+  width: clamp(168px, 27dvh, 240px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#crank.is-held {
+  cursor: grabbing;
+}
+#crank:focus-visible {
+  outline: 2px solid var(--wood-ink);
+  outline-offset: -2px;
+}
+#crank svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.crank-track {
+  fill: none;
+  stroke: rgb(20 10 3 / 0.28);
+  stroke-width: 44;
+}
+.crank-plate {
+  stroke: rgb(40 22 6 / 0.6);
+  stroke-width: 1.5;
+}
+.crank-shade {
+  fill: rgb(20 10 3 / 0.35);
+}
+.crank-arm {
+  transform: rotate(var(--angle, -38deg));
+}
+/* 案内とボタンは同じ場所に出し、箱の高さが変わらないようにする */
+.note {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+}
+.note .guide {
+  margin: 0;
+  color: var(--wood-ink);
+  font-size: var(--type-body-large);
+  text-align: center;
+}
+.note .guide.is-quiet {
+  visibility: hidden;
+}
+#rewindBtn {
+  position: absolute;
+  padding: 0 24px;
+  background: var(--wood-ink);
+  color: var(--walnut);
+  font-size: var(--type-label-large);
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* 知らせは紙の上に重ねて出し、紙とハンドルの場所を変えない。上の端は、つまみと歯車の札を避ける */
+.problem {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 32px);
+  right: 14px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 16px;
+  border-radius: var(--shape-medium);
+  background: #7a1f14;
+  color: #fff4ea;
+  font-size: var(--type-body-medium);
+  line-height: 1.5;
+}
+.problem[hidden] {
+  display: none;
+}
+.problem p {
+  flex: 1;
+  margin: 8px 0;
+}
+#problemClose {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: var(--type-title-large);
+  cursor: pointer;
+}
+
+.setting {
+  padding: 8px 0 16px;
+}
+.setting-title {
+  margin: 0 0 8px;
+  font-size: var(--type-title-small);
+  font-weight: 500;
+}
+.setting-note {
+  margin: 8px 0;
+  color: var(--on-surface-variant);
+  font-size: var(--type-body-small);
+  line-height: 1.5;
+}
+.setting select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--shape-medium);
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font-size: var(--type-body-large);
+}
+.chips {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  border: none;
+  cursor: pointer;
+  padding: 8px 14px;
+  border-radius: var(--shape-full);
+  white-space: nowrap;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: var(--type-label-large);
+  font-weight: 500;
+}
+.chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.chip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+#volumeRange {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.help {
+  width: 100%;
+  color: var(--on-surface-variant);
+  font-size: var(--type-body-medium);
+  line-height: 1.6;
+}
+.help summary {
+  width: fit-content;
+  padding: 10px 12px;
+  color: var(--on-surface);
+  font-size: var(--type-title-small);
+  font-weight: 500;
+  cursor: pointer;
+}
+.help p {
+  margin: 8px 0;
+}
+
+/* 高さの無い横向き: 紙を左、箱を右に置く */
+@media (orientation: landscape) and (max-height: 560px) {
+  #stage {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 560px) minmax(220px, 300px);
+  }
+  #crank {
+    width: clamp(168px, 56dvh, 220px);
+  }
+}

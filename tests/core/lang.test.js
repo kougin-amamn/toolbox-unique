@@ -1,5 +1,5 @@
 /* 言語のファイル(lang/*.json)がそろっているか(docs/design/i18n.md)。キーが同じ・ツール・分類・注意の札がすべてある・空の文が無い。
-   ツールの中の文(tools.<slug>.text。日本語の文がキー)は日本語のファイルに無いので比べず、キーの文がツールの html・js にあるかを見る */
+   ツールの中の文(tools.<slug>.text。日本語の文がキー)は日本語のファイルに無いので比べず、キーの文がツールの html・js・json にあるかを見る */
 const a = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -64,7 +64,7 @@ for (const f of files) {
         .flatMap((folder) =>
           fs
             .readdirSync(folder)
-            .filter((n) => /\.(html|js)$/.test(n))
+            .filter((n) => /\.(html|js|json)$/.test(n))
             .map((n) => path.join(folder, n)),
         )
         .map((n) => fs.readFileSync(n, 'utf8'))

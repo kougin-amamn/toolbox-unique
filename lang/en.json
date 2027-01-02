@@ -508,6 +508,45 @@
         "傾きのデータが届きません。「ひっくり返す」を使ってください。": "No tilt data is arriving. Please use \"Turn over\".",
         "時間は目安です。端末が重いと計算が遅れ、長くかかります。ほかの画面に切り替えている間は止まります。机に置いて平らにした時は、直前の向きのまま落ち続けます。": "The time is approximate. On a slow device the calculation falls behind and takes longer. It pauses while you are on another screen. If you lay the device flat on a desk, the sand keeps falling in the last direction."
       }
+    },
+    "music-box": {
+      "title": "Music Box",
+      "desc": "Analog, made digital. Punch holes in paper to write a tune, then turn the crank to play it",
+      "text": {
+        "紙のカード。タップすると穴が開き、縦に動かすと紙を送ります。矢印キーで場所を選び、Enter で開けます": "Paper card. Tap to punch a hole; drag up or down to feed the paper. Choose a spot with the arrow keys and press Enter to punch",
+        "ハンドル。回すか右矢印キーで、紙が進んで鳴ります": "Crank. Turn it or press the right arrow key to feed the paper and play",
+        "{行}行目 {音}": "Row {行}, {音}",
+        "{行}行目 {音} 穴があります": "Row {行}, {音}: hole",
+        "{行}行目 {音} 穴を開けました": "Row {行}, {音}: hole punched",
+        "{行}行目 {音} テープでふさぎました": "Row {行}, {音}: covered with tape",
+        "ハンドルを回すと鳴ります": "Turn the crank to play",
+        "設定": "Settings",
+        "設定を閉じる": "Close settings",
+        "カード": "Card",
+        "カード {番号}": "Card {番号}",
+        "きらきら星": "Twinkle, Twinkle, Little Star",
+        "知らせを閉じる": "Close this message",
+        "新しいカード": "New card",
+        "このカードを捨てる": "Throw this card away",
+        "このカードを捨てますか? 元には戻せません。": "Throw this card away? This cannot be undone.",
+        "自分のカードは10枚まで、この端末のブラウザに残ります。見本に手を加えると、写しが自分のカードになります。": "You can keep up to 10 cards of your own in this browser. If you change the sample, a copy becomes your own card.",
+        "自分のカードは10枚までです。設定で、どれかを捨ててください。": "You can keep up to 10 cards. Throw one away in the settings.",
+        "音量": "Volume",
+        "仕組み": "How it works",
+        "紙の穴が櫛歯に来ると、その歯が弾かれて鳴ります。ハンドルは1回転で8行進み、回す速さがそのまま曲の速さになります。": "When a hole reaches the comb, its tooth is plucked and sounds. One turn of the crank feeds 8 rows, and the speed of your hand is the speed of the tune.",
+        "音は録音ではなく、片側を留めた金属の棒の震え方をその場で計算しています。歯ごとに、高さがほんの少しずつずれています。": "The sound is not a recording. It is calculated from how a metal bar fixed at one end vibrates. Each tooth is very slightly out of tune.",
+        "音はドからドまでの15音で、半音はありません。弾いたばかりの歯はまだ震えているので、同じ音は速く続けて鳴りません。": "There are 15 notes from C to C, with no sharps or flats. A tooth that was just plucked is still moving, so the same note cannot repeat quickly.",
+        "長押しすると、開ける所を拡大して選べます。間違えた穴は、もう一度タップするとテープでふさがります。": "Press and hold to choose the spot with a magnifier. To fix a wrong hole, tap it again to cover it with tape.",
+        "iPhone では、消音モードの時に音が出ないことがあります。": "On iPhone, there may be no sound in silent mode.",
+        "保存したカードを読めませんでした。元のデータは残し、見本で始めます。": "Your saved cards could not be read. The original data was kept, and the sample card is shown.",
+        "保存したカードを読めませんでした。見本で始めます。": "Your saved cards could not be read. The sample card is shown.",
+        "カードを保存できませんでした。このページを閉じると、変えた所が消えます。": "Your card could not be saved. Your changes will be lost when you close this page.",
+        "紙をタップすると穴が開きます": "Tap the paper to punch a hole",
+        "一度画面をタップすると音が出ます": "Tap the screen once to turn the sound on",
+        "紙を頭に戻す": "Back to the start",
+        "このブラウザでは音を出せません。新しいブラウザで開いてください。": "This browser cannot play sound. Please open it in a newer browser.",
+        "オルゴールを用意できませんでした。ページを読み込み直してください。": "The music box could not be prepared. Please reload the page."
+      }
     }
   },
   "launchers": {

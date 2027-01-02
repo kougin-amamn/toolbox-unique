@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>オルゴール | アナログをデジタルに</title>
+    <meta
+      name="description"
+      content="紙のカードに穴を開け、ハンドルを指で回して鳴らす手回しオルゴールです。回す速さがそのまま曲の速さになり、止めれば止まり、逆に回せば逆に鳴ります。音は録音ではなく、金属の歯の響きをその場で計算しています。"
+    />
+    <meta property="og:title" content="オルゴール | アナログをデジタルに" />
+    <meta
+      property="og:description"
+      content="紙のカードに穴を開け、ハンドルを指で回して鳴らす手回しオルゴールです。回す速さがそのまま曲の速さになり、止めれば止まり、逆に回せば逆に鳴ります。音は録音ではなく、金属の歯の響きをその場で計算しています。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:image" content="../../og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./app-icon-music-box.svg" />
+    <link rel="stylesheet" href="../../common/site.css" />
+    <link rel="stylesheet" href="../../common/tool.css" />
+    <link rel="stylesheet" href="./music-box.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "オルゴール",
+        "alternateName": ["Music Box"],
+        "description": "紙のカードに穴を開け、ハンドルを指で回して鳴らす手回しオルゴールです。回す速さがそのまま曲の速さになり、止めれば止まり、逆に回せば逆に鳴ります。音は録音ではなく、金属の歯の響きをその場で計算しています。",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any (Webブラウザ)",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "JPY"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-bar">
+      <img src="./app-icon-music-box.svg" alt="" />
+      <h1 style="margin: 0; font: inherit; flex: 1">オルゴール</h1>
+      <button class="dbg-btn" id="setBtn" aria-label="設定" title="設定">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="3" />
+          <path
+            d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+          />
+        </svg>
+      </button>
+    </header>
+    <main class="content" id="stage">
+      <div class="paper-area">
+        <canvas
+          id="paper"
+          data-no-ripple
+          tabindex="0"
+          role="application"
+          aria-label="紙のカード。タップすると穴が開き、縦に動かすと紙を送ります。矢印キーで場所を選び、Enter で開けます"
+        ></canvas>
+        <p class="lens-text" id="lensText" hidden></p>
+        <p class="live-text" id="liveText" aria-live="polite"></p>
+        <div class="problem" id="problem" role="alert" hidden>
+          <p id="problemText"></p>
+          <button id="problemClose" type="button" aria-label="知らせを閉じる">×</button>
+        </div>
+      </div>
+      <div class="box">
+        <canvas id="wood" aria-hidden="true"></canvas>
+        <div
+          id="crank"
+          data-no-ripple
+          tabindex="0"
+          role="slider"
+          aria-label="ハンドル。回すか右矢印キーで、紙が進んで鳴ります"
+          aria-valuemin="0"
+          aria-valuemax="128"
+          aria-valuenow="0"
+        >
+          <svg viewBox="-100 -100 200 200" aria-hidden="true">
+            <defs>
+              <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#f0d596" />
+                <stop offset="0.5" stop-color="#c39a4d" />
+                <stop offset="1" stop-color="#8a6527" />
+              </linearGradient>
+              <radialGradient id="knob" cx="0.38" cy="0.32" r="0.75">
+                <stop offset="0" stop-color="#a06a3c" />
+                <stop offset="0.6" stop-color="#5e3818" />
+                <stop offset="1" stop-color="#34200f" />
+              </radialGradient>
+            </defs>
+            <circle class="crank-track" r="66" />
+            <circle class="crank-plate" r="25" fill="url(#brass)" />
+            <g class="crank-arm">
+              <path
+                class="crank-shade"
+                d="M-7 -4 A10 10 0 0 1 -7 -14 L66 -9 A9 9 0 0 1 66 9 L-7 14 A10 10 0 0 1 -7 -4 Z"
+                transform="translate(3 6)"
+              />
+              <path
+                d="M0 -13 L66 -8 A8 8 0 0 1 66 8 L0 13 A13 13 0 0 1 0 -13 Z"
+                fill="url(#brass)"
+              />
+              <circle r="7" fill="#8a6527" />
+              <path d="M-4.5 0H4.5" stroke="#f0d596" stroke-width="2" />
+              <circle class="crank-shade" cx="68" cy="5" r="21" />
+              <circle cx="66" r="20" fill="url(#knob)" />
+            </g>
+          </svg>
+        </div>
+        <div class="note">
+          <p class="guide" id="guideText" role="status"></p>
+          <button class="pill" id="rewindBtn" type="button" hidden>紙を頭に戻す</button>
+        </div>
+      </div>
+    </main>
+
+    <div class="sheet" id="settings" hidden>
+      <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="sheet-head">
+          <span id="settingsTitle">設定</span
+          ><button class="sheet-close" id="settingsClose" aria-label="設定を閉じる">×</button>
+        </div>
+        <div class="setting">
+          <h3 class="setting-title"><label for="cardSelect">カード</label></h3>
+          <select id="cardSelect"></select>
+          <div class="chips">
+            <button class="chip" id="newCardBtn" type="button">新しいカード</button>
+            <button class="chip" id="deleteCardBtn" type="button">このカードを捨てる</button>
+          </div>
+          <p class="setting-note">
+            自分のカードは10枚まで、この端末のブラウザに残ります。見本に手を加えると、写しが自分のカードになります。
+          </p>
+        </div>
+        <div class="setting">
+          <h3 class="setting-title"><label for="volumeRange">音量</label></h3>
+          <input id="volumeRange" type="range" min="0" max="100" step="5" value="80" />
+        </div>
+        <details class="help">
+          <summary>仕組み</summary>
+          <p>
+            紙の穴が櫛歯に来ると、その歯が弾かれて鳴ります。ハンドルは1回転で8行進み、回す速さがそのまま曲の速さになります。
+          </p>
+          <p>
+            音は録音ではなく、片側を留めた金属の棒の震え方をその場で計算しています。歯ごとに、高さがほんの少しずつずれています。
+          </p>
+          <p>
+            音はドからドまでの15音で、半音はありません。弾いたばかりの歯はまだ震えているので、同じ音は速く続けて鳴りません。
+          </p>
+          <p>
+            長押しすると、開ける所を拡大して選べます。間違えた穴は、もう一度タップするとテープでふさがります。
+          </p>
+          <p>iPhone では、消音モードの時に音が出ないことがあります。</p>
+        </details>
+      </div>
+    </div>
+    <script src="../../common/log.js"></script>
+    <script src="../../common/env.js"></script>
+    <script src="../../common/site.js"></script>
+    <script src="../../common/tool-kit.js"></script>
+    <script>
+      (window.ToolKit && window.ToolKit.media) ||
+        document.body.insertAdjacentHTML(
+          'afterbegin',
+          '<p style="margin:16px;padding:12px 14px;border-radius:12px;background:#fdecec;color:#c93a3a;font:14px/1.6 sans-serif">共通ファイル(common/)を読み込めませんでした。https で配信したページ(または http://127.0.0.1 のローカルサーバー)で開いてください。</p>',
+        );
+    </script>
+    <script src="./music-box-core.js"></script>
+    <script src="./music-box.js"></script>
+  </body>
+</html>
